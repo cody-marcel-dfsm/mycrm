@@ -92,6 +92,12 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   assert.deepEqual(tracked.filter(name => name.startsWith(".claude/skills/")).map(name => name.replace(/^\.claude\//, ".agents/"))
     .filter(name => !tracked.includes(name)), [], "every Claude skill has its canonical copy");
   assert.match(await read("CLAUDE.md"), /tools\/vitr/);
+  // The version advance is code, so it comes before the final test and review that release:prepare's receipt covers.
+  const ship = await read(".agents/skills/ship-it/SKILL.md");
+  assert.ok(ship.indexOf("## 2. Version") < ship.indexOf("## 3. Review") && ship.indexOf("## 3. Review") < ship.indexOf("## 4. Release"), "ship-it versions, then reviews, then releases");
+  assert.ok(ship.indexOf("npm run build:clients") < ship.indexOf("tools/vitr review"));
+  const implementation = await read(".agents/skills/my-crm-implementation/SKILL.md");
+  assert.ok(implementation.indexOf("npm run build:clients") < implementation.indexOf("tools/vitr review"));
   const reviewer = await read("tools/vitr-reviewer.md");
   for (const rule of ["Hard repository boundary", "Authentication delegation", "Execution plane", "Customer data and Vault privacy",
     "Package isolation", "Public API version request gate", "Protected effects", "## The reviewer itself", "decisions 0002", "0003",

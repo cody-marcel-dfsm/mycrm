@@ -9,7 +9,8 @@ Use this skill for every My CRM change. Follow `AGENTS.md` and the private
 `Vault/docs/CONSTITUTION.md`. Ordinary implementers run the `tools/vitr` commands and
 consume their results; the reviewer runs in its own process under
 `tools/vitr-reviewer.md`. Work only in the canonical checkout on `main`; create no
-worktree and no branch other than the version-named release ref the release tool pushes.
+worktree and no branch other than the version-named release ref the release tool
+pushes.
 
 ## 1. Sync in and record the base
 
@@ -21,8 +22,8 @@ git rev-parse origin/main                          # record as the base
 git merge-base --is-ancestor origin/main HEAD      # must succeed
 ```
 
-Resolve a merge semantically and commit it before continuing. Keep every working
-file (request, proposal, notes, outputs) under the Git-ignored `Vault/tmp/<workflow>/`,
+Resolve a merge semantically and commit it before continuing. Keep every working file
+(request, proposal, notes, outputs) under the Git-ignored `Vault/tmp/<workflow>/`,
 never in system temporary storage. `check:privacy` scans that directory, so delete
 saved logs that contain run identifiers.
 
@@ -39,17 +40,21 @@ tools/vitr propose Vault/tmp/<workflow>/proposal.md
 
 `REJECTED` returns every finding at once: repair the proposal as one set and propose
 again. `APPROVED` writes the sealed specification to `specs/`: scope, acceptance
-criteria, the tests that prove them, the change class and the classifications.
-Never edit or reseal it; a change of scope, class or tests gets a revised
-specification through `tools/vitr propose --revise <spec> <file>`. Genuine
-documentation-only changes, which change no `[code]` path in `vitr.toml`, need no
-specification. Use `tools/vitr ask "<question>"` for architecture questions.
+criteria, the tests that prove them, the change class and the classifications. Never
+edit or reseal it; a change of scope, class or tests gets a revised specification
+through `tools/vitr propose --revise <spec> <file>`. Genuine documentation-only
+changes, which change no `[code]` path in `vitr.toml`, need no specification. Use
+`tools/vitr ask "<question>"` for architecture questions.
 
 ## 3. Build and commit
 
-Implement exactly the specification's scope. Commit each unit of work with the
-specification, ending the message with the agent's `Co-Authored-By:` trailer. Never
-amend, reset or rewrite history; repairs are new commits.
+Implement exactly the specification's scope. A change that will be released also
+advances the release version above published main's in `package.json`,
+`package-lock.json` and the canonical plugin manifests, with the clients regenerated
+by `npm run build:clients`, before the final test and review: version metadata is
+code. Commit each unit of work with the specification, ending the message with the
+agent's `Co-Authored-By:` trailer. Never amend, reset or rewrite history; repairs are
+new commits.
 
 ## 4. Pass the tests
 
@@ -85,12 +90,11 @@ npm run release:publish -- --candidate "$(git rev-parse HEAD)"
 ```
 
 When `origin/main` moved, integrate it, rerun the affected tests and review the
-integrated candidate. A release needs a version greater than published main's in
-`package.json`, `package-lock.json` and every plugin and generated client manifest
-(regenerate clients with `npm run build:clients`). `release:prepare` checks the
-receipt, runs the product checks and pushes the exact candidate to
-`release/<version>`; `release:publish` waits for that branch's successful `ci.yml`
-run and fast-forwards main with a lease. A range with protected effects needs
+integrated candidate; any commit that changes code after an approval needs its own
+test and review, since the receipt binds the candidate's code. `release:prepare`
+checks the receipt, runs the product checks and pushes the exact candidate to
+`release/<version>`; `release:publish` waits for that branch's successful `ci.yml` run
+and fast-forwards main with a lease. A range with protected effects needs
 `--owner-instruction <file>`, a `mycrm-owner-instruction/1` record of Cody's own
 verbatim direct instruction for that candidate, destination and effects. Publication
 uses the SSH push URL and needs no `gh` login. If a step needs something you cannot

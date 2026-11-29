@@ -20,7 +20,9 @@ Every change follows one flow on canonical `main`:
    `tools/vitr ask "<question>"` for architecture questions.
 3. Implement within the specification's scope and commit the specification with the
    change. Commit every unit of work; commits need no review verdict. Never alter
-   Git history; repairs move forward with new commits.
+   Git history; repairs move forward with new commits. A change to be released also
+   advances the release version (with `npm run build:clients`) before step 4: version
+   metadata is code, and the receipt binds the final candidate's code.
 4. Run `npm test` and `tools/vitr test <spec>`. Vitr runs exactly the specification's
    tests on the committed code; a test passes only when it ran at least one test and
    every test passed, so failing, cancelled, skipped, TODO and empty runs fail.
