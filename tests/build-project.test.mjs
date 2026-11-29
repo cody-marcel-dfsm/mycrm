@@ -7,6 +7,8 @@ import test from "node:test";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
 
+import {PASSING, syntheticRepository} from "./helpers/vitr-fixture.mjs";
+
 const root = new URL("../", import.meta.url);
 const definition = JSON.parse(await readFile(new URL("build-project.json", root), "utf8"));
 const scripts = JSON.parse(await readFile(new URL("package.json", root), "utf8")).scripts;
@@ -117,7 +119,7 @@ async function files(directory) {
 }
 
 // Runs argv in the arrangement with only `writable` mounted writable; returns its outputs.
-async function arranged(line, writable, argv, {venv = null} = {}) {
+async function arranged(line, writable, argv, {venv = null, extra = []} = {}) {
   const scratch = await mkdtemp(path.join(os.tmpdir(), "mycrm-host-"));
   try {
     const binds = [], own = {};
@@ -129,6 +131,7 @@ async function arranged(line, writable, argv, {venv = null} = {}) {
     }
     // The host pins its Vitr installation read-only at .vitr/venv.
     const pinned = venv ? ["--ro-bind", venv, path.join(line, ".vitr/venv")] : [];
+    for (const [source, target] of extra) pinned.push("--ro-bind", source, target);
     // The enrolled runtime stays visible under the masked home, as the host binds it.
     const runtime = path.dirname(path.dirname(process.execPath));
     const mask = await present(path.join(line, "Vault")) ? ["--tmpfs", path.join(line, "Vault")] : [];
@@ -190,13 +193,48 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   assert.equal((await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim(), head);
   assert.equal((await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, status, "authored content unchanged");
 
-  // With Vitr's state folder read-only the gate cannot record its tests, and fails.
-  const denied = await arranged(line, ["dist"], release, {venv});
-  assert.notEqual(denied.code, 0, denied.output.slice(-2000));
   // An unknown range base fails rather than checking nothing.
   const unknown = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "check", "--base", "0".repeat(40), "--context", "build"], {venv});
   assert.notEqual(unknown.code, 0, unknown.output.slice(-2000));
   // The build context refuses Vitr's model steps.
   const model = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "review", "--context", "build", "specs/none.json"], {venv});
   assert.equal(model.code, 4, model.output.slice(-2000));
+});
+
+test("the gate runs and records a nonempty specification range's tests and fails closed without writable state", {timeout: 300_000}, async (t) => {
+  if (process.env[NESTED] === "1") return;
+  await access(BWRAP).catch(() => assert.fail("The host arrangement needs bubblewrap at " + BWRAP));
+  const line = fileURLToPath(root).replace(/\/$/, "");
+  // A controlled range: one sealed specification whose one test must run, in a synthetic line.
+  const fixture = await syntheticRepository(t, "mycrm-gate-");
+  await fixture.write("source.mjs", "export default true;\n");
+  await fixture.write("tests/fixed.test.mjs", PASSING);
+  const spec = await fixture.seal("specs/fixed.json", {});
+  const head = fixture.commit("fix");
+  // The fixture's tools/vitr runs this line's installed Vitr, mounted read-only where it lives.
+  const venv = path.join(line, ".vitr/venv"), extra = [[venv, venv]];
+  const gate = [path.join(fixture.repo, "tools/vitr"), "check", "--base", fixture.base, "--context", "build"];
+
+  const passing = await arranged(fixture.repo, [".vitr"], gate, {extra});
+  assert.equal(passing.code, 0, passing.output.slice(-4000));
+  const result = JSON.parse(passing.stdout);
+  assert.equal(result.class, "deterministic");
+  assert.equal(result.verdict, "APPROVED");
+  assert.equal(result.commit, head);
+  assert.deepEqual(result.specs.map(({path: name, seal, test: outcome}) => [name, seal, outcome]), [["specs/fixed.json", spec.seal, "APPROVED"]]);
+  const recorded = Object.entries(passing.outputs[".vitr"]).filter(([name]) => name.startsWith("tests/") && name.endsWith(".json"));
+  assert.equal(recorded.length, 1, "the gate recorded its test run");
+  const record = JSON.parse(recorded[0][1]);
+  assert.equal(record.verdict, "APPROVED");
+  assert.equal(record.tests[0].counts.tests, 1, "the specification's test actually ran");
+
+  // With Vitr's state folder read-only the gate cannot record its tests, and fails.
+  const denied = await arranged(fixture.repo, [], gate, {extra});
+  assert.notEqual(denied.code, 0, denied.output.slice(-2000));
+  // A failing specification test fails the gate.
+  await fixture.write("source.mjs", "export default false;\n");
+  fixture.commit("regress");
+  const failing = await arranged(fixture.repo, [".vitr"], gate, {extra});
+  assert.notEqual(failing.code, 0, failing.output.slice(-2000));
+  assert.equal(JSON.parse(failing.stdout).verdict, "REJECTED");
 });
