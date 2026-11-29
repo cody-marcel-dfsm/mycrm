@@ -35,6 +35,8 @@ test("every selected npm script is allowlisted and defined by package.json", () 
     }
   }
   assert.deepEqual(definition.categories.release.selection, ["release:check"]);
+  assert.equal(definition.categories.release.runner, "release_check");
+  assert.equal(scripts["release:check"], "tools/vitr check --base origin/main --context build");
 });
 
 test("rules and classification name only defined categories and every class", () => {
@@ -54,26 +56,48 @@ test("every tracked path is routed by a rule or classified non-runtime", async (
   assert.deepEqual(unrouted, []);
 });
 
-test("sanity always runs, executable classes take changelist tests and release covers deep work and packaging", () => {
+// The categories the build host selects for a change class and its changed paths.
+function effective(changeClass, paths) {
+  const rules = definition.classification, tier = rules.selection[changeClass];
+  const selected = new Set(rules.always);
+  if (tier.path_rules) for (const rule of definition.rules) if (paths.some((name) => matches(rule.paths, name))) rule.checks.forEach((check) => selected.add(check));
+  tier.add.forEach((check) => selected.add(check));
+  if (tier.changelist) selected.add("changelist_tests");
+  return selected;
+}
+
+test("the Vitr tooling and specification paths are routed to the release gate", () => {
+  for (const name of ["tools/vitr", "tools/vitr.pin", "tools/vitr-reviewer.md", "tools/vitr-node-runner/pyproject.toml",
+    "tools/vitr-node-runner/mycrm_vitr_node_runner.py", "tools/release.py", "vitr.toml", "specs/a-change.json"]) {
+    const checks = definition.rules.filter((rule) => matches(rule.paths, name)).flatMap((rule) => rule.checks);
+    assert.ok(checks.includes("release"), `${name} routes to release`);
+  }
+});
+
+test("the release gate runs for every change class and product checks keep their routing", () => {
   const rules = definition.classification;
   assert.ok(rules.always.includes("sanity"));
-  for (const [name, tier] of Object.entries(rules.selection)) {
-    assert.equal(tier.changelist, name !== "docs_only", `${name} changelist tests`);
-    assert.equal(tier.add.includes("release"), name === "deep_bug_fix" || name === "feature", `${name} release`);
+  assert.ok(rules.always.includes("release"));
+  assert.ok(rules.non_code.includes("release"));
+  for (const changeClass of ["docs_only", "bug_fix", "deep_bug_fix", "feature"]) {
+    const selected = effective(changeClass, ["README.md"]);
+    assert.ok(selected.has("release"), `${changeClass} runs release`);
+    assert.ok(selected.has("sanity"), `${changeClass} runs sanity`);
+    assert.equal(selected.has("changelist_tests"), changeClass !== "docs_only", `${changeClass} changelist tests`);
+  }
+  for (const name of ["src/bos/action-client.mjs", "contracts/my-crm/x.json", "plugins/my-crm/skills/my-crm/SKILL.md", "clients/muse/x", "package.json", "scripts/check-privacy.mjs"]) {
+    const selected = effective("bug_fix", [name]);
+    for (const check of ["contracts", "clients", "release", "sanity"]) assert.ok(selected.has(check), `${name} selects ${check}`);
   }
   const changelist = Object.values(definition.categories).filter((category) => category.dynamic === "changelist");
   assert.equal(changelist.length, 1);
   assert.equal(changelist[0].runner, "node_tests");
-  for (const name of ["package.json", "package-lock.json", ".github/workflows/ci.yml"]) {
-    const checks = definition.rules.filter((rule) => matches(rule.paths, name)).flatMap((rule) => rule.checks);
-    assert.ok(checks.includes("release"), `${name} selects release`);
-  }
 });
 
 // The host's arrangement on the one checkout: authored source on a read-only mount, Vault
-// masked, an empty home, /tmp and environment, no network, and only the native evidence
-// (.git/oracle) and build (dist) folders writable, each an empty scratch as in a fresh CI clone.
-const NESTED = "MYCRM_HOST_ARRANGEMENT", BWRAP = "/usr/bin/bwrap", OUTPUTS = [".git/oracle", "dist"];
+// masked, an empty home, /tmp and environment, no network, the installed Vitr mounted
+// read-only, and only the writable scratch folders given (each empty, as in a fresh CI clone).
+const NESTED = "MYCRM_HOST_ARRANGEMENT", BWRAP = "/usr/bin/bwrap", OUTPUTS = [".vitr", "dist"];
 const exec = promisify(execFile);
 const present = (file) => access(file).then(() => true, () => false);
 
@@ -92,8 +116,8 @@ async function files(directory) {
   return Object.fromEntries(Object.entries(found).filter(([, text]) => text !== null));
 }
 
-// Runs argv in the arrangement with only `writable` mounted writable; returns its evidence.
-async function arranged(line, writable, argv) {
+// Runs argv in the arrangement with only `writable` mounted writable; returns its outputs.
+async function arranged(line, writable, argv, {venv = null} = {}) {
   const scratch = await mkdtemp(path.join(os.tmpdir(), "mycrm-host-"));
   try {
     const binds = [], own = {};
@@ -103,26 +127,25 @@ async function arranged(line, writable, argv) {
       await mkdir(own[name]);
       binds.push("--bind", own[name], path.join(line, name));
     }
+    // The host pins its Vitr installation read-only at .vitr/venv.
+    const pinned = venv ? ["--ro-bind", venv, path.join(line, ".vitr/venv")] : [];
     // The enrolled runtime stays visible under the masked home, as the host binds it.
     const runtime = path.dirname(path.dirname(process.execPath));
     const mask = await present(path.join(line, "Vault")) ? ["--tmpfs", path.join(line, "Vault")] : [];
     const sandbox = [
       "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", os.homedir(),
-      "--ro-bind", runtime, runtime, "--ro-bind", line, line, ...mask, ...binds,
+      "--ro-bind", runtime, runtime, "--ro-bind", line, line, ...mask, ...binds, ...pinned,
       "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
       "--setenv", "PATH", process.env.PATH, "--setenv", "HOME", "/tmp/home", "--setenv", NESTED, "1",
       "--chdir", line, "--", ...argv
     ];
-    const result = await exec(BWRAP, sandbox, {maxBuffer: 16 * 1024 * 1024}).catch((error) => error);
+    const result = await exec(BWRAP, sandbox, {maxBuffer: 64 * 1024 * 1024}).catch((error) => error);
     const outputs = Object.fromEntries(await Promise.all(Object.entries(own).map(async ([name, folder]) => [name, await files(folder)])));
-    return {code: typeof result.code === "number" ? result.code : 0, output: `${result.stdout ?? ""}${result.stderr ?? ""}`, outputs};
+    return {code: typeof result.code === "number" ? result.code : 0, stdout: result.stdout ?? "", output: `${result.stdout ?? ""}${result.stderr ?? ""}`, outputs};
   } finally {
     await rm(scratch, {recursive: true, force: true});
   }
 }
-
-const records = (evidence) => Object.entries(evidence).filter(([name]) => /-after-[0-9a-f]{64}\.json$/.test(name))
-  .map(([name, text]) => ({name, record: JSON.parse(text)}));
 
 test("output mounts land on folders the checkout does not have yet, and authored files stay immutable", {timeout: 60_000}, async (t) => {
   if (process.env[NESTED] === "1") return;
@@ -131,52 +154,49 @@ test("output mounts land on folders the checkout does not have yet, and authored
   const line = await mkdtemp(path.join(os.tmpdir(), "mycrm-fixture-"));
   t.after(() => rm(line, {recursive: true, force: true}));
   await exec("git", ["init", "--quiet", line]);
-  await writeFile(path.join(line, ".gitignore"), "dist/\n");
+  await writeFile(path.join(line, ".gitignore"), "dist/\n.vitr/\n");
   await writeFile(path.join(line, "README.md"), "authored\n");
   for (const name of OUTPUTS) assert.equal(await present(path.join(line, name)), false, `${name} starts absent`);
   await assert.rejects(ensureOutput(line, "src"), /tracked source/);
-  const probe = "echo built > dist/probe && echo recorded > .git/oracle/probe && if echo changed > README.md; then exit 9; fi";
+  const probe = "echo built > dist/probe && echo recorded > .vitr/probe && if echo changed > README.md; then exit 9; fi";
   const {code, output, outputs} = await arranged(line, OUTPUTS, ["/bin/sh", "-c", probe]);
   assert.equal(code, 0, output);
-  assert.deepEqual(outputs, {".git/oracle": {probe: "recorded\n"}, dist: {probe: "built\n"}});
+  assert.deepEqual(outputs, {".vitr": {probe: "recorded\n"}, dist: {probe: "built\n"}});
   assert.equal(await readFile(path.join(line, "README.md"), "utf8"), "authored\n");
   for (const name of OUTPUTS) assert.deepEqual(await readdir(path.join(line, name)), [], `${name} kept nothing in the checkout`);
 });
 
-test("release:check completes with authored source read-only and only .git/oracle and dist writable", {timeout: 240_000}, async () => {
-  // The nested release check runs this module again inside the arrangement; that run checks the rest.
+test("release:check runs Vitr's deterministic gate with authored source read-only and fails closed", {timeout: 600_000}, async () => {
+  // The nested gate runs this module again inside the arrangement; that run checks the rest.
   if (process.env[NESTED] === "1") return;
   await access(BWRAP).catch(() => assert.fail("The host arrangement needs bubblewrap at " + BWRAP));
   const line = fileURLToPath(root).replace(/\/$/, "");
+  await exec(path.join(line, "tools/vitr"), ["--version"]);
+  const venv = path.join(line, ".vitr/venv");
   const head = (await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim();
-  const release = [process.execPath, "scripts/release-validation.mjs"];
+  const status = (await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout;
+  const release = ["npm", "run", "--silent", "release:check"];
 
-  const passing = await arranged(line, OUTPUTS, release);
+  const passing = await arranged(line, OUTPUTS, release, {venv});
   assert.equal(passing.code, 0, passing.output.slice(-4000));
-  assert.doesNotMatch(passing.output, /EROFS|EACCES|MYCRM_RELEASE_CHECK=FAILED/);
-  const results = records(passing.outputs[".git/oracle"]);
-  for (const category of ["sanity", "interactions", "acceptance"]) {
-    const mine = results.filter(({record}) => record.category === category);
-    assert.equal(mine.length, 1, `${category} recorded exactly one result`);
-    const {record} = mine[0];
-    assert.equal(record.commit, head);
-    assert.equal(record.phase, "after");
-    assert.equal(record.inputs_unchanged, true);
-    assert.equal(record.passed, true, `${category} passed`);
-    assert.equal(record.summary.passed, true);
-  }
-  assert.equal(new Set(results.map(({name}) => name)).size, results.length);
+  const result = JSON.parse(passing.stdout);
+  assert.equal(result.step, "check");
+  assert.equal(result.class, "deterministic");
+  assert.equal(result.verdict, "APPROVED");
+  assert.equal(result.commit, head);
+  assert.deepEqual(result.problems, []);
+  for (const spec of result.specs) assert.equal(spec.test, "APPROVED", spec.path);
+  assert.doesNotMatch(passing.output, /EROFS|EACCES/);
   assert.equal((await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim(), head);
-  assert.equal((await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, "", "authored content unchanged");
+  assert.equal((await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, status, "authored content unchanged");
 
-  // With dist read-only the release tooling cannot package, while evidence stays writable.
-  const denied = await arranged(line, [".git/oracle"], release);
-  assert.notEqual(denied.code, 0);
-  assert.match(denied.output, /MYCRM_RELEASE_CHECK=FAILED .*--category interactions/);
-  const evidence = denied.outputs[".git/oracle"], failed = records(evidence);
-  assert.ok(failed.some(({record}) => record.category === "sanity" && record.passed), "evidence stayed writable");
-  const packaging = failed.find(({record}) => record.category === "interactions");
-  assert.ok(packaging && !packaging.record.passed, "packaging failed");
-  const log = Object.entries(evidence).find(([name]) => name.endsWith(".log") && /EROFS[^\n]*dist\/my-crm/.test(evidence[name]));
-  assert.ok(log, "packaging failed because dist was read-only");
+  // With Vitr's state folder read-only the gate cannot record its tests, and fails.
+  const denied = await arranged(line, ["dist"], release, {venv});
+  assert.notEqual(denied.code, 0, denied.output.slice(-2000));
+  // An unknown range base fails rather than checking nothing.
+  const unknown = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "check", "--base", "0".repeat(40), "--context", "build"], {venv});
+  assert.notEqual(unknown.code, 0, unknown.output.slice(-2000));
+  // The build context refuses Vitr's model steps.
+  const model = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "review", "--context", "build", "specs/none.json"], {venv});
+  assert.equal(model.code, 4, model.output.slice(-2000));
 });

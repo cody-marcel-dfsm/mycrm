@@ -1,0 +1,423 @@
+// tools/release.py against synthetic repositories: a bare local origin addressed by GitHub
+// URLs (rewritten with insteadOf), this checkout's installed Vitr, stub Vitr receipts and run
+// records, stub product-check scripts and a local stand-in for GitHub's public REST API.
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import test from "node:test";
+import { promisify } from "node:util";
+
+import { line, syntheticRepository, vitrPython } from "./helpers/vitr-fixture.mjs";
+
+const run = promisify(execFile);
+const REPOSITORY = "synthetic/mycrm";
+const HTTPS_URL = `https://github.com/${REPOSITORY}.git`;
+const SSH_URL = `${["git", "github.com"].join("@")}:${REPOSITORY}.git`;
+const CLIENTS = { claude: "clients/claude/plugins/my-crm", codex: "clients/codex/plugins/my-crm",
+  copilot: "clients/copilot/products/my-crm", gemini: "clients/gemini/extensions/my-crm", muse: "clients/muse/plugins/my-crm" };
+const HOST_MANIFESTS = { claude: [".claude-plugin/plugin.json"], codex: [".codex-plugin/plugin.json"], copilot: ["plugin.json"],
+  gemini: ["gemini-extension.json", "plugin.json"], muse: [".muse-plugin/plugin.json"] };
+const DIGEST = "import sys\nfrom pathlib import Path\nfrom vitr import config, gitio\nroot=Path(sys.argv[1]);c=config.load(root)\n" +
+  "print(gitio.code_digest(gitio.code_paths(gitio.tree(root, sys.argv[2]), c.code_include, c.code_exclude)))\n";
+const check = name => `node -e "require('fs').appendFileSync('.vitr/checks.log','${name}\\n');process.exit(process.env.FAIL_CHECK==='${name}'?1:0)"`;
+
+async function writeVersions(fixture, version, { canonical = version, generated = version, host = version, lock = version } = {}) {
+  await fixture.write("package-lock.json", JSON.stringify({ name: "my-crm", version: lock, packages: { "": { version: lock } } }));
+  await fixture.write("package.json", JSON.stringify({ name: "my-crm", version, scripts: {
+    test: check("test"), build: check("build"), "check:release": check("check:release") } }, null, 2));
+  for (const manifest of [".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
+    await fixture.write(`plugins/my-crm/${manifest}`, JSON.stringify({ name: "my-crm", version: canonical }));
+  }
+  for (const [client, prefix] of Object.entries(CLIENTS)) {
+    await fixture.write(`${prefix}/.bos-product.json`, JSON.stringify({ name: "my-crm", client, version: generated }));
+    for (const manifest of HOST_MANIFESTS[client]) await fixture.write(`${prefix}/${manifest}`, JSON.stringify({ name: "my-crm", version: host }));
+  }
+}
+
+async function releaseRepository(t) {
+  const fixture = await syntheticRepository(t, "mycrm-release-");
+  const origin = `${fixture.repo}.origin.git`;
+  t.after(() => rm(origin, { recursive: true, force: true }));
+  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
+  await writeVersions(fixture, "1.0.0");
+  await fixture.write("tests/fixed.test.mjs", "import test from 'node:test';test('fixed',()=>{});\n");
+  const published = fixture.commit("published 1.0.0");
+  // As in the canonical checkout: an HTTPS fetch URL and an SSH push URL for one repository.
+  fixture.git("remote", "add", "origin", HTTPS_URL);
+  fixture.git("config", "remote.origin.pushurl", SSH_URL);
+  fixture.git("config", `url.${origin}.insteadOf`, HTTPS_URL);
+  fixture.git("config", "--add", `url.${origin}.insteadOf`, SSH_URL);
+  fixture.git("push", "--quiet", "origin", "main");
+  fixture.git("fetch", "--quiet", "origin");
+  await mkdir(join(fixture.repo, ".vitr"), { recursive: true });
+  await symlink(join(line, ".vitr/venv"), join(fixture.repo, ".vitr/venv"));
+  await writeFile(join(fixture.repo, "tools/release.py"), await readFile(join(line, "tools/release.py")));
+  fixture.git("add", "tools/release.py");
+  fixture.git("commit", "--quiet", "-m", "release tool");
+  fixture.git("push", "--quiet", "origin", "main");
+  fixture.git("fetch", "--quiet", "origin");
+  const remoteMain = () => execFileSync("git", ["--git-dir", origin, "rev-parse", "refs/heads/main"], { encoding: "utf8" }).trim();
+  const remoteRef = name => { try { return execFileSync("git", ["--git-dir", origin, "rev-parse", "--verify", "--quiet", name], { encoding: "utf8" }).trim(); } catch { return null; } };
+  const digest = commit => execFileSync(vitrPython, ["-I", "-c", DIGEST, fixture.repo, commit], { encoding: "utf8" }).trim();
+  const release = async (args, env = {}) => {
+    try {
+      const { stdout, stderr } = await run("python3", ["tools/release.py", ...args], { cwd: fixture.repo, env: { ...process.env, ...env } });
+      return { code: 0, output: stdout + stderr, record: args[0] === "ci-base" ? stdout.trim() : JSON.parse(stdout) };
+    } catch (error) {
+      return { code: error.code, output: `${error.stdout}${error.stderr}` };
+    }
+  };
+  let runs = 0;
+  // A completed Vitr review of `spec` for the candidate's code, as Vitr records it.
+  const approve = async (spec, commit, { effects = [], approving = true, classifications = true, overrides = {}, receipt = {} } = {}) => {
+    const id = `r${++runs}`;
+    await mkdir(join(fixture.repo, ".vitr/receipts"), { recursive: true });
+    await mkdir(join(fixture.repo, ".vitr/runs", id), { recursive: true });
+    const record = { run: id, step: "review", status: "COMPLETE", verdict: "APPROVED", spec: spec.seal, commit,
+      request_sha256: `request-${id}`, code_sha256: digest(commit),
+      ...(classifications ? { classifications: { api_version: "none", protected_effects: effects, authentication: "none" } } : {}),
+      ...overrides };
+    await writeFile(join(fixture.repo, ".vitr/runs", id, "run.json"), JSON.stringify(record));
+    await writeFile(join(fixture.repo, ".vitr/receipts", `${id}.json`), JSON.stringify({ kind: "vitr-receipt/1", spec: spec.seal,
+      commit, code_sha256: digest(commit), request_sha256: approving ? `request-${id}` : "request-unrecorded", ...receipt }));
+    return record;
+  };
+  const clearReviews = () => Promise.all(["receipts", "runs"].map(name => rm(join(fixture.repo, ".vitr", name), { recursive: true, force: true })));
+  // A releasable candidate: a code change, its spec, the advanced version.
+  const candidate = async ({ version = "1.0.1", effects = [], ...copies } = {}) => {
+    await fixture.write("source.mjs", `export default ${JSON.stringify(version)};\n`);
+    const spec = await fixture.seal(`specs/change-${version}.json`, { base: remoteMain(),
+      classifications: { api_version: "none", protected_effects: effects, authentication: "none" } });
+    await writeVersions(fixture, version, copies);
+    return { spec, commit: fixture.commit(`release ${version}`) };
+  };
+  const checks = async () => (await readFile(join(fixture.repo, ".vitr/checks.log"), "utf8").catch(() => "")).split("\n").filter(Boolean);
+  return { ...fixture, origin, published, remoteMain, remoteRef, digest, release, approve, clearReviews, candidate, checks };
+}
+
+async function statusServer(t, respond) {
+  const server = createServer((request, response) => {
+    const body = respond(new URL(request.url, "http://localhost"));
+    response.writeHead(body === null ? 503 : 200, { "content-type": "application/json" });
+    response.end(JSON.stringify(body ?? {}));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+const workflowRun = (commit, branch, fields = {}) => ({ id: 1, run_attempt: 1, head_sha: commit, head_branch: branch,
+  event: "push", status: "completed", conclusion: "success", html_url: "https://example.invalid/run/1",
+  repository: { full_name: REPOSITORY }, ...fields });
+const testJob = (commit, fields = {}) => ({ jobs: [{ name: "test", head_sha: commit, status: "completed", conclusion: "success", ...fields }] });
+// Answers the runs listing with `runs()` and a run's jobs with `jobs(id)`.
+const ciServer = (t, commit, runs, jobs = () => testJob(commit)) => statusServer(t, url => {
+  const match = url.pathname.match(/^\/repos\/synthetic\/mycrm\/actions\/runs\/(\d+)\/jobs$/);
+  if (match) return jobs(Number(match[1]));
+  assert.equal(url.pathname, `/repos/${REPOSITORY}/actions/workflows/ci.yml/runs`);
+  assert.equal(url.searchParams.get("head_sha"), commit);
+  assert.equal(url.searchParams.get("event"), "push");
+  return runs(url);
+});
+
+test("prepare checks versions, the receipt and the product checks, then pushes the exact release branch", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  const baseline = r.remoteMain();
+  const result = await r.release(["prepare", "--candidate", commit]);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.record.kind, "mycrm-release/1");
+  assert.equal(result.record.branch, "release/1.0.1");
+  assert.equal(result.record.baseline, baseline);
+  assert.equal(result.record.version, "1.0.1");
+  assert.equal(result.record.published_version, "1.0.0");
+  assert.equal(result.record.code_sha256, r.digest(commit));
+  assert.deepEqual(result.record.safety_checks, ["test", "build", "check:release"]);
+  assert.deepEqual(await r.checks(), ["test", "build", "check:release"]);
+  assert.deepEqual(result.record.destination, { url: HTTPS_URL, push_url: SSH_URL, repository: REPOSITORY });
+  assert.deepEqual(result.record.protected_effects, {});
+  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), commit);
+  assert.equal(r.remoteMain(), baseline, "prepare never moves main");
+  const again = await r.release(["prepare", "--candidate", commit]);
+  assert.equal(again.code, 0, "preparing the same candidate again is idempotent");
+});
+
+test("prepare refuses an unfit checkout, a failing product check or a mismatched origin without pushing", { timeout: 180_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  const refused = async (args, pattern, env) => {
+    const result = await r.release(args, env);
+    assert.notEqual(result.code, 0, result.output);
+    assert.match(result.output, pattern);
+    assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null, "nothing was pushed");
+  };
+  await refused(["prepare", "--candidate", "main"], /full 40-character/);
+  await refused(["prepare", "--candidate", r.published], /not the current main commit/);
+  await writeFile(join(r.repo, "stray.txt"), "uncommitted\n");
+  await refused(["prepare", "--candidate", commit], /not clean/);
+  await rm(join(r.repo, "stray.txt"));
+  r.git("switch", "--quiet", "-c", "side");
+  await refused(["prepare", "--candidate", commit], /canonical main/);
+  r.git("switch", "--quiet", "main");
+  r.git("branch", "--quiet", "-D", "side");
+  for (const name of ["test", "build", "check:release"]) {
+    await refused(["prepare", "--candidate", commit], new RegExp(`npm run ${name} failed; nothing was pushed`), { FAIL_CHECK: name });
+  }
+  r.git("config", "remote.origin.pushurl", `${["git", "github.com"].join("@")}:other/repository.git`);
+  await refused(["prepare", "--candidate", commit], /push URL names a different repository/);
+  r.git("config", "--add", "remote.origin.pushurl", SSH_URL);
+  await refused(["prepare", "--candidate", commit], /at most one push URL/);
+  r.git("config", "--unset-all", "remote.origin.pushurl");
+  r.git("config", "remote.origin.pushurl", SSH_URL);
+  r.git("config", "remote.origin.url", "https://example.invalid/synthetic/mycrm.git");
+  await refused(["prepare", "--candidate", commit], /not a GitHub repository/);
+  r.git("config", "remote.origin.url", HTTPS_URL);
+  await r.clearReviews();
+  await refused(["prepare", "--candidate", commit], /No approved Vitr receipt/);
+});
+
+test("prepare refuses an already published or diverged candidate", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  let result = await r.release(["prepare", "--candidate", r.git("rev-parse", "HEAD")]);
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /already published main/);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  const other = `${r.repo}-other`;
+  t.after(() => rm(other, { recursive: true, force: true }));
+  execFileSync("git", ["clone", "--quiet", r.origin, other]);
+  execFileSync("git", ["-C", other, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "moved"]);
+  execFileSync("git", ["-C", other, "push", "--quiet", "origin", "main"]);
+  result = await r.release(["prepare", "--candidate", commit]);
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /does not fast-forward origin\/main/);
+  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null);
+});
+
+test("prepare enforces an advancing release version consistent in every copy and never reuses a release branch", { timeout: 240_000 }, async t => {
+  const r = await releaseRepository(t);
+  const refused = async (fields, pattern) => {
+    const { spec, commit } = await r.candidate(fields);
+    await r.approve(spec, commit);
+    const result = await r.release(["prepare", "--candidate", commit]);
+    assert.notEqual(result.code, 0, result.output);
+    assert.match(result.output, pattern);
+    assert.deepEqual(await r.checks(), [], "no check ran and nothing was pushed");
+  };
+  await refused({ version: "1.0.0" }, /must be greater than published 1\.0\.0/);
+  await refused({ version: "0.9.9" }, /must be greater than published 1\.0\.0/);
+  await refused({ version: "1.0" }, /canonical x\.y\.z/);
+  await refused({ version: "1.0.2", lock: "1.0.1" }, /package-lock\.json does not carry the release version/);
+  await refused({ version: "1.0.2", canonical: "1.0.1" }, /plugins\/my-crm\/\.bos-product\.json does not carry the release version/);
+  await refused({ version: "1.0.2", generated: "1.0.1" }, /generated claude package does not carry the release version/);
+  await refused({ version: "1.0.2", host: "1.0.1" }, /clients\/claude\/plugins\/my-crm\/\.claude-plugin\/plugin\.json does not carry/);
+  const { spec, commit } = await r.candidate({ version: "1.0.3" });
+  await r.approve(spec, commit);
+  execFileSync("git", ["--git-dir", r.origin, "update-ref", "refs/heads/release/1.0.3", r.published]);
+  const result = await r.release(["prepare", "--candidate", commit]);
+  assert.match(result.output, /release\/1\.0\.3 already exists/);
+  assert.equal(r.remoteRef("refs/heads/release/1.0.3"), r.published);
+});
+
+test("Vitr's receipt binds the candidate's code and needs its approving review record", { timeout: 240_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  const refused = async pattern => {
+    const result = await r.release(["prepare", "--candidate", commit]);
+    assert.notEqual(result.code, 0, result.output);
+    assert.match(result.output, pattern);
+    assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null);
+  };
+  // A receipt for other (stale) code does not cover the candidate.
+  await r.approve(spec, r.published);
+  await refused(/No approved Vitr receipt covers this candidate's code/);
+  await r.clearReviews();
+  await r.approve(spec, commit, { receipt: { request_sha256: "" } });
+  await refused(/Vitr receipt for this code is malformed/);
+  await r.clearReviews();
+  await r.approve(spec, commit, { receipt: { kind: "my-crm.oracle-approval/v2" } });
+  await refused(/No approved Vitr receipt/);
+  await r.clearReviews();
+  await r.approve(spec, commit, { approving: false });
+  await refused(/approving review's run record or classifications are missing/);
+  await r.clearReviews();
+  await r.approve(spec, commit, { classifications: false });
+  await refused(/approving review's run record or classifications are missing/);
+  for (const overrides of [{ spec: "0".repeat(64) }, { code_sha256: "0".repeat(64) }, { commit: r.published }, { verdict: "REJECTED" },
+    { classifications: {} }, { classifications: { api_version: "none", protected_effects: ["made-up"], authentication: "none" } }]) {
+    await r.clearReviews();
+    await r.approve(spec, commit, { overrides });
+    await refused(/approving review's run record or classifications are missing or do not match/);
+  }
+  const unrelated = await r.seal("specs/unrelated.json", { title: "Unrelated" });
+  await rm(join(r.repo, "specs/unrelated.json"));
+  await r.clearReviews();
+  await r.approve(unrelated, commit);
+  await refused(/receipt's specification is not one the release range carries/);
+});
+
+test("release version metadata is code, so a version-only release still needs its receipt", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  await writeVersions(r, "1.0.1");
+  const commit = r.commit("version only");
+  const result = await r.release(["prepare", "--candidate", commit]);
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /No approved Vitr receipt/);
+  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null);
+});
+
+test("protected effects accumulate over the range and reach main only with the owner's matching instruction", { timeout: 240_000 }, async t => {
+  const r = await releaseRepository(t);
+  const baseline = r.remoteMain();
+  // The first spec lists an effect; a later revision drops it. Both versions are in range.
+  await r.write("source.mjs", "export default 'protected';\n");
+  await r.seal("specs/change.json", { base: baseline, classifications: { api_version: "none", protected_effects: ["credential-trust"], authentication: "authentication" } });
+  r.commit("protected change");
+  const spec = await r.seal("specs/change.json", { base: baseline, title: "Revised" });
+  await writeVersions(r, "1.0.1");
+  const commit = r.commit("revise the spec and release 1.0.1");
+  await r.approve(spec, commit, { effects: ["tenant-isolation"] });
+  // Preparation and the release branch need no authority.
+  let result = await r.release(["prepare", "--candidate", commit]);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), commit);
+  assert.deepEqual(Object.values(result.record.protected_effects).flat().sort(), ["credential-trust", "tenant-isolation"]);
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  const publish = (...extra) => r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05", ...extra], { RELEASE_GITHUB_API: api });
+  result = await publish();
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /Protected effects need --owner-instruction/);
+  assert.match(result.output, /credential-trust/);
+  assert.match(result.output, /tenant-isolation/);
+  const destination = `${REPOSITORY}:refs/heads/main`;
+  const instruction = async fields => {
+    const path = join(r.repo, ".vitr", `instruction-${Math.random().toString(16).slice(2)}.json`);
+    await writeFile(path, JSON.stringify({ kind: "mycrm-owner-instruction/1", instruction: "ship it", candidate: commit,
+      destination, effects: ["credential-trust", "tenant-isolation"], ...fields }));
+    return path;
+  };
+  for (const [fields, pattern] of [
+    [{ candidate: r.published }, /different candidate/],
+    [{ destination: "other/repository:refs/heads/main" }, /different destination/],
+    [{ effects: ["credential-trust"] }, /does not cover: tenant-isolation/],
+    [{ instruction: " " }, /no verbatim instruction/],
+    [{ kind: "boc-owner-instruction/1" }, /mycrm-owner-instruction\/1/],
+  ]) {
+    result = await publish("--owner-instruction", await instruction(fields));
+    assert.notEqual(result.code, 0, result.output);
+    assert.match(result.output, pattern);
+    assert.equal(r.remoteMain(), baseline, "main never moved");
+  }
+  result = await publish("--owner-instruction", await instruction({}));
+  assert.equal(result.code, 0, result.output);
+  assert.equal(r.remoteMain(), commit);
+  assert.equal(result.record.owner_instruction.instruction, "ship it");
+  assert.equal(result.record.owner_instruction.destination, destination);
+  assert.ok(result.record.receipt.startsWith("request-"), "the receipt stays a separate record");
+});
+
+test("an ordinary release publishes without an owner instruction", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  const result = await r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05"], { RELEASE_GITHUB_API: api });
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.record.owner_instruction, null);
+  assert.equal(r.remoteMain(), commit);
+});
+
+test("publish refuses a destination that changed after preparation", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
+  const baseline = r.remoteMain();
+  r.git("config", "remote.origin.pushurl", `${["git", "github.com"].join("@")}:other/repository.git`);
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  const result = await r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05"], { RELEASE_GITHUB_API: api });
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /push URL names a different repository|destination changed since preparation/);
+  assert.equal(r.remoteMain(), baseline);
+});
+
+test("publish waits for the exact commit's newest CI run and its test job, then fast-forwards main and reads it back", { timeout: 180_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  assert.match((await r.release(["publish", "--candidate", commit])).output, /No prepared release/);
+  assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
+  const branch = "release/1.0.1";
+  const baseline = r.remoteMain();
+  let responses = [], jobs = () => testJob(commit);
+  const api = await ciServer(t, commit, url => {
+    assert.equal(url.searchParams.get("branch"), branch);
+    return responses.length > 1 ? responses.shift() : responses[0];
+  }, id => jobs(id));
+  const publish = (deadline = "5") => r.release(["publish", "--candidate", commit, "--deadline", deadline, "--interval", "0.05"],
+    { RELEASE_GITHUB_API: api });
+
+  // Runs for other commits, branches, events or repositories never count.
+  responses = [{ workflow_runs: [workflowRun("0".repeat(40), branch), workflowRun(commit, "main"),
+    workflowRun(commit, branch, { event: "pull_request" }), workflowRun(commit, branch, { repository: { full_name: "other/fork" } })] }];
+  assert.match((await publish("1")).output, /did not succeed .* within 1 s/);
+  // An older success never stands in for a newer run still in progress.
+  responses = [{ workflow_runs: [workflowRun(commit, branch), workflowRun(commit, branch, { id: 2, status: "in_progress", conclusion: null })] }];
+  assert.match((await publish("1")).output, /newest run is in_progress/);
+  for (const conclusion of ["failure", "cancelled", "skipped"]) {
+    responses = [{ workflow_runs: [workflowRun(commit, branch, { id: 3, conclusion })] }];
+    assert.match((await publish()).output, new RegExp(`concluded ${conclusion}`));
+  }
+  // A successful run without a successful test job does not count.
+  responses = [{ workflow_runs: [workflowRun(commit, branch, { id: 5 })] }];
+  for (const body of [{ jobs: [] }, testJob(commit, { conclusion: "skipped" }), testJob(commit, { name: "other" }), testJob("0".repeat(40))]) {
+    jobs = () => body;
+    assert.match((await publish()).output, /no successful test job/);
+  }
+  jobs = () => testJob(commit);
+  responses = [null];
+  assert.match((await publish("1")).output, /status read failed/);
+  assert.equal(r.remoteMain(), baseline, "main never moved");
+
+  responses = [{ workflow_runs: [] }, { workflow_runs: [workflowRun(commit, branch, { id: 6, status: "queued", conclusion: null })] },
+    { workflow_runs: [workflowRun(commit, branch, { id: 6 })] }];
+  const result = await publish();
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.record.main, commit);
+  assert.equal(r.remoteMain(), commit);
+  assert.equal(r.git("rev-parse", "refs/remotes/origin/main"), commit);
+  assert.ok(execFileSync("git", ["--git-dir", r.origin, "merge-base", "--is-ancestor", baseline, commit]).length === 0, "a fast-forward");
+});
+
+test("publish refuses when remote main moved after preparation", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
+  const moved = `${r.repo}-moved`;
+  t.after(() => rm(moved, { recursive: true, force: true }));
+  execFileSync("git", ["clone", "--quiet", r.origin, moved]);
+  execFileSync("git", ["-C", moved, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "moved"]);
+  execFileSync("git", ["-C", moved, "push", "--quiet", "origin", "main"]);
+  const movedMain = r.remoteMain();
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  const result = await r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05"], { RELEASE_GITHUB_API: api });
+  assert.notEqual(result.code, 0);
+  assert.equal(r.remoteMain(), movedMain, "the lease refused to overwrite the moved main");
+});
+
+test("status reports where main stands against origin/main", { timeout: 60_000 }, async t => {
+  const r = await releaseRepository(t);
+  assert.equal((await r.release(["status"])).record.state, "NO_CHANGES");
+  await r.write("source.mjs", "export default 'next';\n");
+  assert.equal((await r.release(["status"])).record.state, "PREPARE");
+  r.commit("next");
+  assert.equal((await r.release(["status"])).record.state, "PREPARE");
+  r.git("update-ref", "-d", "refs/remotes/origin/main");
+  assert.equal((await r.release(["status"])).record.state, "BASELINE_UNAVAILABLE");
+});

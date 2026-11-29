@@ -12,3 +12,4 @@ coverage/
 
 # Private maintainer knowledge and generated local indexes.
 /Vault/
+.vitr/

@@ -1,0 +1,125 @@
+// My CRM's reviewer is Vitr: the pinned wrapper and the configuration it runs with.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
+
+const PIN = "482d432c176150654e5e9b1d56b7c33f36b797d2";
+const read = path => readFile(join(line, path), "utf8");
+const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
+
+test("the wrapper installs Vitr at the pin with the repository's runner into ignored state", async () => {
+  assert.equal((await read("tools/vitr.pin")).trim(), PIN);
+  const wrapper = await read("tools/vitr");
+  assert.match(wrapper, /^#!\/bin\/sh\n/);
+  assert.match(wrapper, /pin=\$\(cat "\$ROOT\/tools\/vitr\.pin"\)/);
+  assert.match(wrapper, /"vitr @ git\+https:\/\/github\.com\/cody-marcel-dfsm\/vitr@\$pin" "\$runner"/);
+  assert.match(wrapper, /mycrm_vitr_node_runner\.py/);
+  assert.match(wrapper, /TMPDIR="\$ROOT\/\.vitr\/tmp"/);
+  assert.match(wrapper, /exec "\$venv\/bin\/vitr" -C "\$ROOT" "\$@"/);
+  assert.match(await read(".gitignore"), /^\.vitr\/$/m);
+  ensureVitr();
+  assert.ok((await readFile(join(line, ".vitr/venv/pin"), "utf8")).startsWith(`${PIN} `));
+  assert.match(execFileSync(join(line, "tools/vitr"), ["--version"], { encoding: "utf8" }), /^vitr /);
+  assert.equal(python("from importlib.metadata import entry_points\n" +
+    "print([e.value for e in entry_points(group='vitr.runners') if e.name == 'node-complete'][0])").trim(),
+  "mycrm_vitr_node_runner:node_complete");
+  assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.1.0.dev0");
+  assert.equal(execFileSync("git", ["check-ignore", ".vitr/venv/pin"], { cwd: line, encoding: "utf8" }).trim(), ".vitr/venv/pin");
+});
+
+// A copy of the wrapper in a scratch root whose PATH python3 and venv are controlled.
+async function scratchWrapper(t) {
+  const root = await mkdtemp(join(tmpdir(), "mycrm-vitr-wrapper-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "tools"));
+  await mkdir(join(root, "bin"));
+  for (const name of ["vitr", "vitr.pin", "vitr-node-runner"]) await cp(join(line, "tools", name), join(root, "tools", name), { recursive: true });
+  const script = async (path, body) => { await mkdir(join(path, ".."), { recursive: true }); await writeFile(path, `#!/bin/sh\n${body}`); await chmod(path, 0o755); };
+  const runWrapper = (...args) => spawnSync(join(root, "tools/vitr"), args, { encoding: "utf8",
+    env: { ...process.env, PATH: `${join(root, "bin")}:/usr/bin:/bin` } });
+  const stamp = execFileSync("sh", ["-c", 'r=tools/vitr-node-runner; echo "$(cat tools/vitr.pin) $(cat "$r/pyproject.toml" "$r/mycrm_vitr_node_runner.py" | cksum | cut -d" " -f1)"'],
+    { cwd: root, encoding: "utf8" }).trim();
+  return { root, script, runWrapper, stamp };
+}
+
+test("a failed venv creation or installation exits unsuccessfully with a plain diagnostic", async t => {
+  const w = await scratchWrapper(t);
+  await w.script(join(w.root, "bin/python3"), "exit 1\n");
+  let result = w.runWrapper("--version");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /tools\/vitr: could not create .*\.vitr\/venv/);
+  // An existing venv whose pip install fails: the requested package is the pinned commit.
+  await w.script(join(w.root, ".vitr/venv/bin/python"), `echo "$@" > "${join(w.root, "pip-args")}"\nexit 1\n`);
+  result = w.runWrapper("--version");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, new RegExp(`tools/vitr: could not install vitr ${PIN}`));
+  const args = await readFile(join(w.root, "pip-args"), "utf8");
+  assert.ok(args.includes(`vitr @ git+https://github.com/cody-marcel-dfsm/vitr@${PIN}`), args);
+  assert.ok(args.includes(join(w.root, "tools/vitr-node-runner")), args);
+  await assert.rejects(readFile(join(w.root, ".vitr/venv/pin")), { code: "ENOENT" });
+});
+
+test("an installation matching the pin and runner is reused, and arguments and exit status pass through", async t => {
+  const w = await scratchWrapper(t);
+  await w.script(join(w.root, "bin/python3"), "echo reinstalled >&2\nexit 1\n");
+  await w.script(join(w.root, ".vitr/venv/bin/vitr"), 'echo "args:$*"\nexit 7\n');
+  await writeFile(join(w.root, ".vitr/venv/pin"), `${w.stamp}\n`);
+  const result = w.runWrapper("check", "--base", "origin/main", "--context", "build");
+  assert.equal(result.status, 7);
+  assert.equal(result.stdout, `args:-C ${w.root} check --base origin/main --context build\n`);
+  assert.doesNotMatch(result.stderr, /reinstalled|installed/);
+  // A changed runner invalidates the installation, which is attempted again rather than reused.
+  await writeFile(join(w.root, "tools/vitr-node-runner/mycrm_vitr_node_runner.py"), "# changed\n");
+  await w.script(join(w.root, ".vitr/venv/bin/python"), "exit 1\n");
+  assert.equal(w.runWrapper("--version").status, 1);
+});
+
+test("vitr.toml names the private corpus, the code, the runner and a deterministic build", () => {
+  ensureVitr();
+  const config = JSON.parse(python("import json,sys\nfrom pathlib import Path\nfrom vitr import config\n" +
+    "c=config.load(Path(sys.argv[1]))\nprint(json.dumps({'name':c.name,'specs':c.specs,'authorities':c.authorities," +
+    "'decisions':c.decisions,'history':c.history,'index':c.index,'instructions':c.instructions,'engines':c.engines," +
+    "'models':c.models,'classes':{k:v.tests for k,v in c.change_classes.items()},'include':c.code_include," +
+    "'exclude':c.code_exclude,'runner':c.runner,'layers':c.layers,'effects':c.protected_effects," +
+    "'policies':{k:[v.allow,v.gate] for k,v in c.policies.items()}}))", line));
+  assert.equal(config.name, "my-crm");
+  assert.equal(config.specs, "specs");
+  assert.deepEqual(config.authorities, ["Vault/docs/CONSTITUTION.md", "Vault/docs/architecture.md"]);
+  assert.equal(config.decisions, "Vault/decisions/");
+  assert.equal(config.history, "Vault/docs/issues/");
+  assert.equal(config.index, null);
+  assert.equal(config.instructions, "tools/vitr-reviewer.md");
+  assert.deepEqual(config.engines, ["codex", "claude"]);
+  assert.deepEqual(config.classes, { docs_only: "changed", bug_fix: "spec", deep_bug_fix: "spec", feature: "spec" });
+  assert.deepEqual(config.include, ["**"]);
+  assert.deepEqual(config.exclude, ["specs/**", "README.md", "LICENSE", "NOTICE"]);
+  assert.equal(config.runner, "node-complete");
+  assert.deepEqual(config.layers, { unit: "tests/" });
+  assert.deepEqual(config.effects, ["credential-trust", "permission-authority", "tenant-isolation", "incompatible-public-contract"]);
+  assert.deepEqual(config.policies, { implementation: [["deterministic", "model"], ["deterministic", "model"]],
+    build: [["deterministic"], ["deterministic"]] });
+  const paths = { code: ["AGENTS.md", "CLAUDE.md", ".agents/skills/ship-it/SKILL.md", ".claude/skills/ship-it/SKILL.md",
+    "plugins/my-crm/skills/my-crm/SKILL.md", "plugins/my-crm/.bos-product.json", "clients/muse/plugins/my-crm/skills/my-crm/SKILL.md",
+    "examples/crm/README.md", "src/bos/action-client.mjs", "vitr.toml", "tools/vitr-reviewer.md", "tools/release.py", "package.json",
+    "build-project.json", "tests/x.test.mjs"], plain: ["README.md", "LICENSE", "NOTICE", "specs/a.json"] };
+  const classified = JSON.parse(python("import json,sys\nfrom vitr import gitio\nc=json.loads(sys.argv[1])\n" +
+    "print(json.dumps({p: gitio.matches(p, tuple(c['include'])) and not gitio.matches(p, tuple(c['exclude'])) for p in json.loads(sys.argv[2])}))",
+  JSON.stringify(config), JSON.stringify([...paths.code, ...paths.plain])));
+  for (const path of paths.plain) assert.equal(classified[path], false, path);
+  for (const path of paths.code) assert.equal(classified[path], true, path);
+});
+
+test("the build context refuses Vitr's model steps", async t => {
+  ensureVitr();
+  const proposal = join(await mkdtemp(join(tmpdir(), "mycrm-vitr-policy-")), "proposal.md");
+  t.after(() => rm(join(proposal, ".."), { recursive: true, force: true }));
+  await writeFile(proposal, "# Synthetic\n");
+  const result = spawnSync(join(line, "tools/vitr"), ["propose", "--context", "build", proposal], { cwd: line, encoding: "utf8" });
+  assert.equal(result.status, 4, result.stdout + result.stderr);
+  assert.match(result.stdout, /POLICY/);
+});

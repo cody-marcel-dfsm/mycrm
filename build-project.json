@@ -28,7 +28,7 @@
    ]
   },
   "release": {
-   "label": "Native release check",
+   "label": "Sealed Vitr spec gate and its tests",
    "runner": "release_check",
    "selection": [
     "release:check"
@@ -44,6 +44,16 @@
   }
  },
  "rules": [
+  {
+   "paths": [
+    "tools/*",
+    "vitr.toml",
+    "specs/*"
+   ],
+   "checks": [
+    "release"
+   ]
+  },
   {
    "paths": [
     "src/*",
@@ -92,8 +102,7 @@
    "paths": [
     "package.json",
     "package-lock.json",
-    ".github/*",
-    ".githooks/*"
+    ".github/*"
    ],
    "checks": [
     "release",
@@ -116,10 +125,12 @@
  ],
  "classification": {
   "always": [
-   "sanity"
+   "sanity",
+   "release"
   ],
   "non_code": [
-   "sanity"
+   "sanity",
+   "release"
   ],
   "docs_category": "sanity",
   "non_runtime": [
@@ -153,17 +164,13 @@
     "path_rules": true,
     "changelist": true,
     "feature_plan": false,
-    "add": [
-     "release"
-    ]
+    "add": []
    },
    "feature": {
     "path_rules": true,
     "changelist": true,
     "feature_plan": false,
-    "add": [
-     "release"
-    ]
+    "add": []
    }
   }
  },

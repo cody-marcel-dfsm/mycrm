@@ -1,0 +1,229 @@
+{
+  "acceptance": [
+    {
+      "criterion": "The wrapper installs Vitr at commit 482d432c176150654e5e9b1d56b7c33f36b797d2 and registers the repository-owned node-complete runner. Installation failures fail closed; subsequent invocations forward arguments and exit status without selecting an unpinned fallback.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Vitr configuration names the private authorities, decision and issue directories, specifications directory, four change classes and four protected effects. Product skills, agent instructions, manifests and generated client instructions remain code; plain documentation and specifications receive their intended exclusions. Build policy permits and gates only deterministic steps.",
+      "id": "A2"
+    },
+    {
+      "criterion": "node-complete approves only a nonempty run whose tests all pass. Failed, cancelled, skipped, todo, empty, missing-target, malformed-summary, contradictory-summary and nonzero-exit runs fail. Tests exercise actual Node output, including supported Node 20 behavior and invocation beneath a parent Node test process.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Remove the in-house reviewer, its validation selection and transport, deterministic publication, shipment state, checkpoints, maintainer install admission, hooks, approver skill and npm commands without compatibility paths. Rewrite mixed tests to retain their product assertions. Preserve vault.mjs, codex-child-model.mjs, marketplace acceptance behavior and product-emitted public contract strings.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Privacy scanning no longer imports or grants allowances through old reviewer metadata. Raw, escaped, streamed and duplicate-key identity values remain rejected. Ignored local .vitr tooling state does not make product checks fail, while tracked sources and release packages retain privacy and repository-boundary enforcement.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Release preparation requires a clean main checkout, fresh origin/main ancestry, and a release version greater than the remote baseline and equal across package metadata, canonical plugin manifests and generated client manifests. It runs the product suite, privacy, boundary, contract, client parity, build and release-package checks before publishing the exact committed candidate to release/<version>. Existing conflicting release refs fail without replacement.",
+      "id": "A6"
+    },
+    {
+      "criterion": "Changed code requires a native approved Vitr receipt associated with its sealed specification and completed review result. Admission verifies candidate code identity using pinned Vitr semantics and rejects missing, malformed, unrelated or stale-code receipts. It accepts no legacy formats and adds no knowledge-drift, checkpoint or resume requirements. Candidate publication remains bound to the exact release commit.",
+      "id": "A7"
+    },
+    {
+      "criterion": "Publication requires successful ci.yml execution, including job test, for the exact release branch and candidate SHA. Pending, failed, cancelled, skipped, unrelated or unavailable CI evidence cannot authorize publication. Remote main must remain the expected ancestor; publication fast-forwards it using an explicit lease, rejects concurrent movement and verifies the resulting remote SHA without rewriting history.",
+      "id": "A8"
+    },
+    {
+      "criterion": "Publication accounts for protected effects throughout the release range. Such effects require a mycrm-owner-instruction/1 record containing the owner's verbatim direct instruction and matching candidate, destination and covered effects. Missing or mismatched records block publication; ordinary releases need none. Authority records remain separate from unchanged technical receipts, and no chat-provenance authentication is introduced.",
+      "id": "A9"
+    },
+    {
+      "criterion": "CI runs npm test, the release build, check:release and deterministic Vitr range checking on main and release branches. Its baseline covers the submitted range, including multi-commit and newly created branch events; unavailable baselines fail closed. release:check invokes tools/vitr check --base origin/main --context build. Build and CI execute no model review.",
+      "id": "A10"
+    },
+    {
+      "criterion": "Maintainer instructions consistently describe Vitr proposal, specification, testing, completed review and release commands, direct-owner authority handling and forward-only repairs. Mirrored skills remain identical. Generated clients change only through regeneration or release-version metadata; reviewer tools, configuration, specifications, private corpus and maintainer workflows remain outside distributed packages. BOS authentication delegation and existing public API versions remain unchanged.",
+      "id": "A11"
+    },
+    {
+      "criterion": "build-project.json routes every tracked path, including tools/vitr, tools/vitr.pin, tools/vitr-reviewer.md, tools/vitr-node-runner/**, tools/release.py, vitr.toml and specs/**. Its release category retains the host-supported release_check runner selecting release:check and is selected for docs_only, bug_fix, deep_bug_fix and feature. Existing product-check routing remains effective, and the gate runs deterministically in the supported build-host filesystem arrangement.",
+      "id": "A12"
+    }
+  ],
+  "base": "e2b815dfc15d618eac05df3afbfc4517e28bc37e",
+  "change_class": "deep_bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Native Vitr sealed specifications and vitr-receipt/1 receipts",
+    "node-complete runner outcome with exit status, counts, problems and bounded output",
+    "mycrm-owner-instruction/1 authority record",
+    "Local release preparation and publication records identifying baseline, candidate, destination, CI evidence and applicable effects",
+    "Existing build-project/1 routing and classification configuration; no schema change"
+  ],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/issues/2026-10-11-record-journey-display.md",
+    "build-project.json",
+    "tests/build-project.test.mjs",
+    "tools/vitr-reviewer.md",
+    "tools/vitr",
+    "tools/vitr.pin",
+    "tools/vitr-node-runner/mycrm_vitr_node_runner.py",
+    "vitr.toml",
+    "package.json",
+    ".github/workflows/ci.yml",
+    "scripts/build-release.mjs",
+    "scripts/check-release.mjs",
+    "scripts/check-privacy.mjs",
+    "scripts/check-boundary.mjs",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.codex-plugin/plugin.json"
+  ],
+  "replaces": "0bc5c5e5d255b310a75918081385f3c8f982a833aeb31a473c2e4f3acd5aa35b",
+  "scope": [
+    "vitr.toml",
+    "tools/vitr",
+    "tools/vitr.pin",
+    "tools/vitr-reviewer.md",
+    "tools/vitr-node-runner/**",
+    "tools/release.py",
+    "specs/**",
+    "build-project.json",
+    ".gitignore",
+    ".github/workflows/ci.yml",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    ".agents/skills/my-crm-implementation/**",
+    ".claude/skills/my-crm-implementation/**",
+    ".agents/skills/ship-it/**",
+    ".claude/skills/ship-it/**",
+    ".claude/commands/ship-it.md",
+    ".agents/skills/oracle/**",
+    ".githooks/**",
+    "scripts/oracle-*.mjs",
+    "scripts/validation-*",
+    "scripts/deterministic-publication.mjs",
+    "scripts/publication-checkpoint.mjs",
+    "scripts/shipment-state.mjs",
+    "scripts/release-validation.mjs",
+    "scripts/codex-maintainer-install.mjs",
+    "scripts/install-hooks.mjs",
+    "scripts/check-privacy.mjs",
+    "scripts/check-boundary.mjs",
+    "tests/**",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "plugins/my-crm/.bos-product.json",
+    "clients/**"
+  ],
+  "seal": "f78efb9e4b41fa6864d7b29fbdf6f1dc9fb2738b8ea2fffc2f8abb283c59b618",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-11-29T15:14:24Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise wrapper installation, reuse, failure and argument forwarding with controlled commands; parse configuration with pinned Vitr and verify code classification and deterministic build policy.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A3"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Run synthetic Node test files through the registered runner; cover complete success, every incomplete or failing outcome, malformed and repeated summaries, Node 20 and nested invocation.",
+      "target": "tests/vitr-node-runner.test.mjs"
+    },
+    {
+      "covers": [
+        "A4",
+        "A11"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify obsolete entry points, imports, hooks and approver files are absent; preserve marketplace helpers and public contract strings; check instruction commands and mirrored skill equality.",
+      "target": "tests/vitr-removal.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Replace obsolete allowance tests with synthetic decoded, duplicate-key, streamed, denylist and public/private identity rejection regressions, plus isolation of ignored local Vitr installation state.",
+      "target": "tests/privacy-native-provenance.test.mjs"
+    },
+    {
+      "covers": [
+        "A6",
+        "A7",
+        "A8",
+        "A9"
+      ],
+      "id": "T5",
+      "layer": "unit",
+      "purpose": "Use synthetic Git repositories and controlled CI responses to exercise preparation, version consistency, native receipt admission, release refs, range-wide effects, authority records, CI identity, lease races and remote verification. Assert failures precede the corresponding push.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A10",
+        "A12"
+      ],
+      "id": "T6",
+      "layer": "unit",
+      "purpose": "Verify complete tracked-path routing, explicitly test every new tooling and specification path, and evaluate effective release-category selection for all four classes. Execute the build-host gate with supported writable tooling state and immutable authored source, proving deterministic execution and fail-closed errors.",
+      "target": "tests/build-project.test.mjs"
+    },
+    {
+      "covers": [
+        "A10"
+      ],
+      "id": "T7",
+      "layer": "unit",
+      "purpose": "Verify workflow triggers and product commands; exercise range selection for pull requests, main pushes, multi-commit releases, new branches and missing baselines without dispatching a model.",
+      "target": "tests/vitr-ci.test.mjs"
+    },
+    {
+      "covers": [
+        "A4",
+        "A6",
+        "A11"
+      ],
+      "id": "T8",
+      "layer": "unit",
+      "purpose": "Retain product package identity, inventory, tamper detection and public installation assertions while replacing old reviewer fixtures; verify maintainer and private artifacts never enter releases.",
+      "target": "tests/release-tooling.test.mjs"
+    },
+    {
+      "covers": [
+        "A11"
+      ],
+      "id": "T9",
+      "layer": "unit",
+      "purpose": "Verify generated client parity, consistent release versions and unchanged BOS connection delegation across supported hosts.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Replace the in-house reviewer with pinned Vitr and native release tooling",
+  "verdict": "APPROVED"
+}

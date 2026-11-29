@@ -91,7 +91,7 @@ General searches omit a source so BOS owns federation. Explicit-source requests 
 
 The distributable contains source-first record, pipeline, activity, federation, customer-journey, automation, and cache-maintenance skills, examples, and My CRM client helpers. Its `.bos-product.json` metadata requires BOS, names BOS as the connection owner, declares automatic authentication handoff, and advertises the canonical `lead_director_*` package-verification tools through that dependency. It contains no `.mcp.json`, resource URL, token, second MCP connection, OAuth binding, BOS Service or BOS Operations Center contract, schema, manifest, archive, provenance record, or executable adapter. My CRM knows only the configured BOS discovery URL, discovers current operations and schemas dynamically from authenticated BOS discovery APIs, and invokes the advertised endpoints through BOS authenticated transport.
 
-`npm run build` generates all five client distributions and creates a deterministic release candidate under `dist/my-crm`, retaining the root Codex layout for existing installers. The candidate includes every client distribution, complete skills and references, examples, My CRM client helpers, license, and notice. `npm run release:check` executes the exact Oracle-selected validation categories; the initial selector bootstrap uses its explicit scoped policy/transport/review checks plus package build and release conformance. The repository-local marketplace at `.agents/plugins/marketplace.json` points only to this built candidate. It adds no MCP or authentication binding and carries no frozen BOS server or client artifact.
+`npm run build` generates all five client distributions and creates a deterministic release candidate under `dist/my-crm`, retaining the root Codex layout for existing installers. The candidate includes every client distribution, complete skills and references, examples, My CRM client helpers, license, and notice. `npm run check:release` checks the built candidate's identity, inventory and bytes against the canonical sources. The repository-local marketplace at `.agents/plugins/marketplace.json` points only to this built candidate. It adds no MCP or authentication binding and carries no frozen BOS server or client artifact.
 
 Local contract tests generate tenant-neutral synthetic discovery-service responses at test time. They exercise discovery and Describe recovery through BOS readiness, fresh schema selection, exact advertised endpoint invocation, My CRM-owned bounded continuation, response validation, and contract evolution without loading a frozen BOS Service or BOS Operations Center copy.
 
@@ -104,12 +104,13 @@ The [CRM consumer examples](examples/crm/README.md) distinguish values copied at
 ## Validate
 
 ```bash
-npm run release:check
-npm run vault:sync
+npm test
+npm run build && npm run check:release
 ```
 
-`npm test` remains an explicit broad diagnostic, not an automatic release baseline.
-It runs the privacy gate across source, tests, fixtures, documentation,
+`npm test` runs the privacy, repository-boundary, BOS contract and client parity
+checks and the product test suite.
+The privacy gate runs across source, tests, fixtures, documentation,
 and Vault; release build/check run it again against the generated package. The
 gate rejects non-reserved email addresses, UUID values, BOS context-handle
 values, and identity-bearing evidence fields. A centrally managed customer
@@ -184,20 +185,10 @@ Maintainers run `npm run build:clients`, `npm run check:clients`, and `npm run r
 
 Apache License 2.0. See `LICENSE` and `NOTICE`.
 
-## Maintainer validation
+## Maintainer review and release
 
-The native proposal selects a fixed, change-specific executable validation contract
-before implementation. See [the maintainer contract](scripts/validation-contract.md)
-for the four change classes, complete execution requirements and reviewed revisions.
-
-## Validation delivery limits
-
-The controlling delivery budgets are docs_only120s, bug_fix180s,
-deep_bug_fix300s and feature300s end to end, including network/build/effects and
-verification (verified Git publication for source-only work). The host's original
-request clock survives retries and revisions; local PASS is only phase PASS.
-Rank/pare checks before freezing the contract, then run the whole selected set.
-Small bugs get deterministic focused tests only; auth/cross-area work is deep.
-No automatic broader regression or partial/empty/skipped PASS. Use low reasoning
-for simple work and medium for hard work, never above medium or paid fallback.
-Authenticated platform JEV may assist prioritization without granting authority.
+Changes are reviewed by [Vitr](https://github.com/cody-marcel-dfsm/vitr), pinned in
+`tools/vitr.pin` and run through `tools/vitr` with the settings in `vitr.toml`. A
+change's sealed specification in `specs/` names its tests; `npm run release:check`
+(`tools/vitr check`) verifies the specifications a range changes and runs their tests,
+and `tools/release.py` prepares and publishes reviewed releases of `main`.

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mycrm-vitr-node-runner"
+version = "1.0.0"
+description = "My CRM test runner for Vitr: node --test with every selected test required to pass."
+requires-python = ">=3.11"
+
+[project.entry-points."vitr.runners"]
+node-complete = "mycrm_vitr_node_runner:node_complete"
+
+[tool.setuptools]
+py-modules = ["mycrm_vitr_node_runner"]

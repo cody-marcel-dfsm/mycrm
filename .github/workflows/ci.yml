@@ -3,26 +3,41 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main, 'codex/validation-ready-*']
+    branches: [main, 'release/*']
 
 permissions:
   contents: read
-  statuses: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - name: Install bubblewrap for the build-host arrangement tests
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm ci
-      - run: npm run release:check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MYCRM_VALIDATION_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install Vitr
+        run: tools/vitr --version
+      - name: Run privacy, boundary, contract, client parity and product tests
+        run: npm test
+      - name: Build the release package and check its identity
+        run: npm run build && npm run check:release
+      - name: Resolve the range base
+        run: |
+          base="$(python3 tools/release.py ci-base)"
+          echo "RANGE_BASE=$base" >> "$GITHUB_ENV"
+      - name: Check the range's sealed Vitr specs and run their tests
+        run: tools/vitr check --base "$RANGE_BASE" --context build

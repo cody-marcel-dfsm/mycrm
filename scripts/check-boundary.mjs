@@ -3,7 +3,7 @@ import path from "node:path";
 import process from "node:process";
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
-const ignored = new Set([".git", "node_modules", "dist", "coverage", "Vault"]);
+const ignored = new Set([".git", ".vitr", "node_modules", "dist", "coverage", "Vault"]);
 const textExtensions = new Set([".cjs", ".js", ".json", ".md", ".mjs", ".ts", ".tsx", ".yaml", ".yml"]);
 const forbiddenEverywhere = [
   /(?:^|["'\s])\.\.\/(?:bos_operations_center|LeadDirector|lead-director)(?:\/|["'\s])/i,

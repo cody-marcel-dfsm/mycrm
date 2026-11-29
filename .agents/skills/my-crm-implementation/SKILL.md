@@ -1,15 +1,15 @@
 ---
 name: my-crm-implementation
-description: Implement a My CRM change from canonical main through sync-in, a local Oracle proposal that outputs a sealed oracle-spec/1, implementation against that spec, the selected validation categories, completed-source review, re-sync and native publication.
+description: Implement a My CRM change on canonical main through sync-in, a Vitr proposal that writes a sealed specification, implementation within its scope, the specification's tests, Vitr's completed review and the release tool.
 ---
 
 # My CRM implementation
 
-Use this skill for every non-documentation My CRM change. Follow `AGENTS.md`,
-`Vault/docs/CONSTITUTION.md` and `scripts/validation-contract.md`. Ordinary
-implementers call the Oracle commands; they never load, adopt, quote or
-impersonate `.agents/skills/oracle/SKILL.md`. Work only in the canonical checkout
-on `main`; create no worktree or pushed side branch.
+Use this skill for every My CRM change. Follow `AGENTS.md` and the private
+`Vault/docs/CONSTITUTION.md`. Ordinary implementers run the `tools/vitr` commands and
+consume their results; the reviewer runs in its own process under
+`tools/vitr-reviewer.md`. Work only in the canonical checkout on `main`; create no
+worktree and no branch other than the version-named release ref the release tool pushes.
 
 ## 1. Sync in and record the base
 
@@ -22,92 +22,76 @@ git merge-base --is-ancestor origin/main HEAD      # must succeed
 ```
 
 Resolve a merge semantically and commit it before continuing. Keep every working
-file (request, proposal, notes, outputs) under the Git-ignored
-`Vault/tmp/oracle-spec/`, never in system temporary storage. `check:privacy` scans that
-directory, so delete saved test or run logs that contain run identifiers.
+file (request, proposal, notes, outputs) under the Git-ignored `Vault/tmp/<workflow>/`,
+never in system temporary storage. `check:privacy` scans that directory, so delete
+saved logs that contain run identifiers.
 
-## 2. Analyze and propose
+## 2. Propose and obtain the sealed specification
 
-Read the original request (feedback item), its design, the task and the code.
-Write the proposal with **Problem**, **Cause** and **Recommended change**, naming
-the planned scope paths, change class and tests. A `feature` names its design
-`.md`, and its `<design>.test-plan.json` (`my-crm.feature-test-plan/v1`) sits
-beside it bound to the exact design hash. Documentation-only changes need no
-spec but still use the `docs_only` contract.
-
-## 3. Obtain the sealed spec from the local Oracle
+Read the original request (feedback item), its design, the task and the code. Write
+the proposal with **Problem**, **Cause** and **Recommended change** (at most three
+concise sentences each), naming the planned scope paths, change class and tests. A
+`feature` names its design and the test plan bound to it.
 
 ```sh
-npm run oracle:proposal -- "$(cat Vault/tmp/oracle-spec/proposal.md)" \
-  [--engine claude|codex|auto] [--request-file Vault/tmp/oracle-spec/request.md]
+tools/vitr propose Vault/tmp/<workflow>/proposal.md
 ```
 
-`auto` (the default) selects the current harness: `claude` under Claude Code,
-otherwise `codex`. A missing CLI fails; never switch engines or add paid
-inference. The command fetches `origin/main` again and refuses when `main` does
-not contain it. `REJECTED` returns all findings: repair the proposal (or design
-and plan) as one set and resubmit. `APPROVED` writes
-`scripts/validation-selection.json`: the validation contract whose `spec` member
-is the stamped, sealed `oracle-spec/1` (scope, acceptance criteria and the tests
-that must pass). Never write or edit that file yourself. Check it:
+`REJECTED` returns every finding at once: repair the proposal as one set and propose
+again. `APPROVED` writes the sealed specification to `specs/`: scope, acceptance
+criteria, the tests that prove them, the change class and the classifications.
+Never edit or reseal it; a change of scope, class or tests gets a revised
+specification through `tools/vitr propose --revise <spec> <file>`. Genuine
+documentation-only changes, which change no `[code]` path in `vitr.toml`, need no
+specification. Use `tools/vitr ask "<question>"` for architecture questions.
+
+## 3. Build and commit
+
+Implement exactly the specification's scope. Commit each unit of work with the
+specification, ending the message with the agent's `Co-Authored-By:` trailer. Never
+amend, reset or rewrite history; repairs are new commits.
+
+## 4. Pass the tests
 
 ```sh
-node scripts/oracle-spec.mjs verify
+npm test
+tools/vitr test specs/<spec>.json
 ```
 
-## 4. Build and commit
+`npm test` runs the privacy, boundary, contract and client parity checks and the
+product suite. `tools/vitr test` runs exactly the specification's tests on the
+committed code through the `node-complete` runner: a test passes only when it ran at
+least one test and every test passed. A bug fix shows its focused test failing before
+the fix and passing after.
 
-Implement exactly the spec's scope. Commit each unit of work, including the
-contract file, with the trailer `Co-Authored-By: <agent identity>`. A scope,
-class or test change requires a revision proposal (the Oracle sets
-`revision_of` to the current `contract_sha256`).
-
-## 5. Pass the spec's tests
-
-Run every selected category on the clean committed candidate:
+## 5. Review
 
 ```sh
-npm run oracle:validate -- -- node scripts/validation-contract.mjs run --category sanity
-npm run oracle:validate -- -- node scripts/validation-contract.mjs run --category <each selected category>
+tools/vitr review specs/<spec>.json
 ```
 
-A bug fix first commits its focused test and contract and records
-`--phase before`. Every run must be complete, nonempty and fully passing.
+Repair every finding, commit, test and review again until `APPROVED` with no open
+high-risk findings. An approved review writes a receipt bound to the candidate's code.
+Record any protected effect the review classifies; it needs Cody's own instruction at
+publication.
 
-## 6. Re-sync before publication
+## 6. Re-sync and release
 
 ```sh
 git fetch origin main
-git rev-parse origin/main          # compare with the recorded base
 git merge-base --is-ancestor origin/main HEAD
+npm run release:prepare -- --candidate "$(git rev-parse HEAD)"
+npm run release:publish -- --candidate "$(git rev-parse HEAD)"
 ```
 
-When `origin/main` moved, integrate it, rerun the affected categories, and obtain
-a revision proposal so the spec's base is the new fetched commit.
-
-## 7. Completed-source review and publication
-
-Completed-source review is unchanged: `npm run oracle:review` (supplying the
-captured `--validation @<record>` references) must return `APPROVED` for the exact
-committed candidate. Then follow the `ship-it` skill's native publication:
-
-```sh
-npm run publication:prepare -- "$(git rev-parse HEAD)" origin refs/heads/main "$(git rev-parse origin/main)"
-npm run publication:publish -- --prepared <absolute-record>
-```
-
-Publication needs no `gh` login. The push URL is SSH
-(scp-style address for user `git` on host `github.com`, path
-`cody-marcel-dfsm/mycrm.git`) with a repository-local
-`core.sshCommand` naming the deploy key; check it with
-`git config --get remote.origin.pushurl` and `git config --get core.sshCommand`.
-Preparation pushes the git-native evidence ref
-`refs/my-crm/native-validation/<sha>` and the watched
-`codex/validation-ready-<sha>` ref with leases, reads Actions state through public
-GET requests, and `publish` pushes with a lease on the prepared baseline. A failed
-CI run cannot be re-run from this host: re-run it on GitHub, then prepare again.
-
-CI (`npm run release:check`) fails immediately when a non-documentation change
-lacks its sealed spec or the seal does not recompute, then runs the spec's tests.
-If publication needs something you cannot do, stop at the last verified step and
-state exactly what is needed.
+When `origin/main` moved, integrate it, rerun the affected tests and review the
+integrated candidate. A release needs a version greater than published main's in
+`package.json`, `package-lock.json` and every plugin and generated client manifest
+(regenerate clients with `npm run build:clients`). `release:prepare` checks the
+receipt, runs the product checks and pushes the exact candidate to
+`release/<version>`; `release:publish` waits for that branch's successful `ci.yml`
+run and fast-forwards main with a lease. A range with protected effects needs
+`--owner-instruction <file>`, a `mycrm-owner-instruction/1` record of Cody's own
+verbatim direct instruction for that candidate, destination and effects. Publication
+uses the SSH push URL and needs no `gh` login. If a step needs something you cannot
+do, stop at the last verified step and state exactly what is needed.
