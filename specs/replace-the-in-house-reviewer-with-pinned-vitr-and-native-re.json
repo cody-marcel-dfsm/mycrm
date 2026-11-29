@@ -21,7 +21,7 @@
       "id": "A5"
     },
     {
-      "criterion": "Release preparation requires a clean main checkout, fresh origin/main ancestry, and a release version greater than the remote baseline and equal across package metadata, canonical plugin manifests and generated client manifests. It runs the product suite, privacy, boundary, contract, client parity, build and release-package checks before publishing the exact committed candidate to release/<version>. Existing conflicting release refs fail without replacement.",
+      "criterion": "Release preparation requires a clean main checkout, fresh origin/main ancestry, and a release version greater than the remote baseline and equal across package metadata, all three canonical plugin manifests and generated client manifests. The 0.2.57 advance includes plugins/my-crm/.claude-plugin/plugin.json. Preparation runs the product suite, privacy, boundary, contract, client parity, build and release-package checks before publishing the exact committed candidate to release/<version>. Existing conflicting release refs fail without replacement.",
       "id": "A6"
     },
     {
@@ -49,7 +49,7 @@
       "id": "A12"
     }
   ],
-  "base": "e2b815dfc15d618eac05df3afbfc4517e28bc37e",
+  "base": "61155f13b120865256978a8a4ac43c777d684030",
   "change_class": "deep_bug_fix",
   "classifications": {
     "api_version": "none",
@@ -76,18 +76,20 @@
     "tools/vitr-reviewer.md",
     "tools/vitr",
     "tools/vitr.pin",
-    "tools/vitr-node-runner/mycrm_vitr_node_runner.py",
     "vitr.toml",
+    "tools/release.py",
+    "tests/vitr-release.test.mjs",
     "package.json",
     ".github/workflows/ci.yml",
     "scripts/build-release.mjs",
     "scripts/check-release.mjs",
-    "scripts/check-privacy.mjs",
-    "scripts/check-boundary.mjs",
+    "scripts/build-clients.mjs",
+    "tests/client-packages.test.mjs",
     "plugins/my-crm/.bos-product.json",
-    "plugins/my-crm/.codex-plugin/plugin.json"
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "plugins/my-crm/.claude-plugin/plugin.json"
   ],
-  "replaces": "0bc5c5e5d255b310a75918081385f3c8f982a833aeb31a473c2e4f3acd5aa35b",
+  "replaces": "f78efb9e4b41fa6864d7b29fbdf6f1dc9fb2738b8ea2fffc2f8abb283c59b618",
   "scope": [
     "vitr.toml",
     "tools/vitr",
@@ -123,14 +125,15 @@
     "package.json",
     "package-lock.json",
     "plugins/my-crm/.codex-plugin/plugin.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
     "plugins/my-crm/.bos-product.json",
     "clients/**"
   ],
-  "seal": "f78efb9e4b41fa6864d7b29fbdf6f1dc9fb2738b8ea2fffc2f8abb283c59b618",
+  "seal": "f61d5a3070b0334f104a1dee66b0b69d668a9b7d1635321916bddd9b7930f447",
   "stamp": {
     "engine": "codex",
     "model": "gpt-6.1-sol",
-    "time": "2026-11-29T15:14:24Z",
+    "time": "2026-11-29T15:30:23Z",
     "vitr": "0.1.0.dev0"
   },
   "tests": [
@@ -181,7 +184,7 @@
       ],
       "id": "T5",
       "layer": "unit",
-      "purpose": "Use synthetic Git repositories and controlled CI responses to exercise preparation, version consistency, native receipt admission, release refs, range-wide effects, authority records, CI identity, lease races and remote verification. Assert failures precede the corresponding push.",
+      "purpose": "Use synthetic Git repositories and controlled CI responses to exercise preparation, version consistency across all three canonical manifests and generated clients, native receipt admission, release refs, range-wide effects, authority records, CI identity, lease races and remote verification. Assert failures precede the corresponding push.",
       "target": "tests/vitr-release.test.mjs"
     },
     {
@@ -220,7 +223,7 @@
       ],
       "id": "T9",
       "layer": "unit",
-      "purpose": "Verify generated client parity, consistent release versions and unchanged BOS connection delegation across supported hosts.",
+      "purpose": "Verify generated client parity, consistent release versions including the generated Claude manifest, and unchanged BOS connection delegation across supported hosts.",
       "target": "tests/client-packages.test.mjs"
     }
   ],
