@@ -43,7 +43,7 @@ test("node-complete passes a real node --test run only when at least one test ra
   root, JSON.stringify(targets)));
   for (const [name, [, passes]] of Object.entries(SUITES)) {
     const outcome = outcomes[`tests/${name}.test.mjs`];
-    assert.equal(outcome.outcome, passes ? "passed" : "failed", `${name}: ${JSON.stringify(outcome.problems)}`);
+    assert.equal(outcome.outcome, passes ? "passed" : "failed", `${name}: ${JSON.stringify(outcome.problems)}\n${outcome.output}`);
     if (!passes) assert.ok(outcome.problems.length, name);
     for (const key of ["exit", "counts", "problems", "output"]) assert.ok(key in outcome, `${name} reports ${key}`);
     assert.ok(outcome.output.length <= 4000, `${name} output is bounded`);
@@ -76,5 +76,10 @@ test("node-complete reads Node 20's per-file wrapper results", () => {
   const summary = "# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n";
   const run = "# Subtest: tests/a.test.mjs\n    # Subtest: a\n    ok 1 - a\nok 1 - tests/a.test.mjs\n1..1\n" + summary;
   const empty = "# Subtest: tests/a.test.mjs\nok 1 - tests/a.test.mjs\n1..1\n" + summary;
-  assert.deepEqual(judge([[0, run, "tests/a.test.mjs"], [0, empty, "tests/a.test.mjs"]]), ["passed", "failed"]);
+  // Node 20 may name the wrapper by the file's absolute path.
+  const absolute = "# Subtest: /work/line/tests/a.test.mjs\nok 1 - /work/line/tests/a.test.mjs\n  ---\n  duration_ms: 1\n  ...\n1..1\n" + summary;
+  const absoluteRun = "# Subtest: /work/line/tests/a.test.mjs\n    # Subtest: a\n    ok 1 - a\nok 1 - /work/line/tests/a.test.mjs\n1..1\n" + summary;
+  const other = "# Subtest: /work/line/tests/other-a.test.mjs.bak\nok 1 - /work/line/tests/other-a.test.mjs.bak\n1..1\n" + summary;
+  assert.deepEqual(judge([[0, run, "tests/a.test.mjs"], [0, empty, "tests/a.test.mjs"], [0, absolute, "tests/a.test.mjs"],
+    [0, absoluteRun, "tests/a.test.mjs"], [0, other, "tests/a.test.mjs"]]), ["passed", "failed", "failed", "passed", "passed"]);
 });
