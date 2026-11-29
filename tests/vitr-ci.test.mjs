@@ -22,7 +22,8 @@ test("ci.yml keeps its name and test job and runs on main, release branches and 
 });
 
 test("ci.yml runs the product checks, the release package check and Vitr's range gate without a model step", async () => {
-  const steps = ["run: npm ci", "run: tools/vitr --version", "run: npm test", "run: npm run build && npm run check:release",
+  const steps = ["run: tools/vitr --version", "node-version: 20", "run: node --version && node --test tests/vitr-node-runner.test.mjs",
+    "node-version: 22", "run: npm ci", "run: npm test", "run: npm run build && npm run check:release",
     'base="$(python3 tools/release.py ci-base)"', 'echo "RANGE_BASE=$base" >> "$GITHUB_ENV"',
     'run: tools/vitr check --base "$RANGE_BASE" --context build'];
   let previous = -1;

@@ -31,6 +31,8 @@ const SUITES = {
 test("node-complete passes a real node --test run only when at least one test ran and every test passed", async t => {
   ensureVitr();
   assert.ok(process.env.NODE_TEST_CONTEXT, "this test runs beneath a parent node --test process");
+  // CI runs this file on Node 20 as well as the current runtime; the runner uses the same node.
+  t.diagnostic(`node ${process.version}`);
   const root = await mkdtemp(join(tmpdir(), "mycrm-vitr-runner-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "tests"));
