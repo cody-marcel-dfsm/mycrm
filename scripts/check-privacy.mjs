@@ -1,3 +1,5 @@
+import {spawnSync} from "node:child_process";
+import {realpathSync} from "node:fs";
 import {lstat, readFile, readdir} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
@@ -28,6 +30,18 @@ function decodedAuditContent(content) {
     add(view.replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))), view);
   }
   return views.join("\n");
+}
+
+// A Git checkout's own Vitr state at its root (installation, runs, receipts) is ignored local
+// tooling, not source: the scan skips it, except files Git tracks there. A .vitr folder
+// anywhere else, or at the root of a folder that is not its checkout's root, is scanned.
+function localVitrState(root) {
+  const git = (...args) => spawnSync("git", ["-C", root, ...args], {encoding: "utf8"});
+  const top = git("rev-parse", "--show-toplevel");
+  if (top.status !== 0 || realpathSync(top.stdout.trim()) !== realpathSync(root)) return {skip: null, tracked: []};
+  const listed = git("ls-files", "-z", "--", ".vitr");
+  if (listed.status !== 0) throw new Error("Cannot list tracked files under .vitr");
+  return {skip: path.join(root, ".vitr"), tracked: listed.stdout.split("\0").filter(Boolean).map((name) => path.join(root, name))};
 }
 
 async function walk(directory, {includeDist, skip = null}, files = []) {
@@ -62,10 +76,12 @@ export async function checkPrivacy({root = repositoryRoot, includeDist = false, 
   const evidencePatterns = policy.forbidden_evidence_patterns.map(({id, pattern}) => ({id, regex: new RegExp(pattern, "gu")}));
   const denylist = denylistValues ?? await externalDenylist(policy.external_denylist_environment);
   const failures = [];
-  // A checkout's own ignored Vitr state (installation, runs, receipts) at its root is not
-  // source; a .vitr folder anywhere else, or in a package without .git, is scanned.
-  const checkout = await lstat(path.join(root, ".git")).then(() => true, () => false);
-  const files = await walk(root, {includeDist, skip: checkout ? path.join(root, ".vitr") : null});
+  const state = localVitrState(root);
+  const files = await walk(root, {includeDist, skip: state.skip});
+  for (const file of state.tracked) {
+    if ((await lstat(file)).isSymbolicLink()) throw new Error(`${path.relative(repositoryRoot, file)} is a symbolic link and cannot be privacy-audited`);
+    if (textExtensions.has(path.extname(file))) files.push(file);
+  }
   for (const file of files) {
     const content = await readFile(file, "utf8");
     const relative = path.relative(root, file);

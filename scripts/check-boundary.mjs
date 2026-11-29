@@ -1,11 +1,11 @@
+import {spawnSync} from "node:child_process";
+import {realpathSync} from "node:fs";
 import {lstat, readdir, readFile} from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
 const ignored = new Set([".git", "node_modules", "dist", "coverage", "Vault"]);
-// The checkout's own ignored Vitr state at its root; a .vitr folder anywhere else is scanned.
-const vitrState = path.join(root, ".vitr");
 const textExtensions = new Set([".cjs", ".js", ".json", ".md", ".mjs", ".ts", ".tsx", ".yaml", ".yml"]);
 const forbiddenEverywhere = [
   /(?:^|["'\s])\.\.\/(?:bos_operations_center|LeadDirector|lead-director)(?:\/|["'\s])/i,
@@ -21,11 +21,24 @@ const forbiddenSourcePatterns = [
   /\/bos\/apps\//i
 ];
 
+// A Git checkout's own Vitr state at its root (installation, runs, receipts) is ignored local
+// tooling, not source: the scan skips it, except files Git tracks there. A .vitr folder
+// anywhere else, or at the root of a folder that is not its checkout's root, is scanned.
+function localVitrState(root) {
+  const git = (...args) => spawnSync("git", ["-C", root, ...args], {encoding: "utf8"});
+  const top = git("rev-parse", "--show-toplevel");
+  if (top.status !== 0 || realpathSync(top.stdout.trim()) !== realpathSync(root)) return {skip: null, tracked: []};
+  const listed = git("ls-files", "-z", "--", ".vitr");
+  if (listed.status !== 0) throw new Error("Cannot list tracked files under .vitr");
+  return {skip: path.join(root, ".vitr"), tracked: listed.stdout.split("\0").filter(Boolean).map((name) => path.join(root, name))};
+}
+const state = localVitrState(root);
+
 async function walk(directory, files = []) {
   for (const entry of await readdir(directory, {withFileTypes: true})) {
     if (ignored.has(entry.name)) continue;
     const absolute = path.join(directory, entry.name);
-    if (absolute === vitrState) continue;
+    if (absolute === state.skip) continue;
     const stat = await lstat(absolute);
     if (stat.isSymbolicLink()) throw new Error(`Repository symlink is forbidden: ${path.relative(root, absolute)}`);
     if (entry.isDirectory()) await walk(absolute, files);
@@ -35,7 +48,12 @@ async function walk(directory, files = []) {
 }
 
 const failures = [];
-for (const file of await walk(root)) {
+const scanned = await walk(root);
+for (const file of state.tracked) {
+  if ((await lstat(file)).isSymbolicLink()) throw new Error(`Repository symlink is forbidden: ${path.relative(root, file)}`);
+  scanned.push(file);
+}
+for (const file of scanned) {
   if (!textExtensions.has(path.extname(file))) continue;
   const relative = path.relative(root, file);
   const content = await readFile(file, "utf8");
