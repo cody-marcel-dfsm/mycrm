@@ -411,7 +411,9 @@ def prepare(root: Path, candidate: str) -> dict:
     if git(root, "status", "--porcelain=v1", "--untracked-files=all") or git(root, "rev-parse", "HEAD") != candidate:
         raise ReleaseError("The checks changed the checkout; nothing was pushed")
     if not existing:
-        git(root, "push", "--quiet", REMOTE, f"{candidate}:refs/heads/{branch}")
+        # Created only while still absent: a release ref someone else created meanwhile is kept.
+        git(root, "push", "--quiet", f"--force-with-lease=refs/heads/{branch}:", REMOTE,
+            f"{candidate}:refs/heads/{branch}")
     remote = git(root, "ls-remote", REMOTE, f"refs/heads/{branch}").split()
     if not remote or remote[0] != candidate:
         raise ReleaseError(f"{branch} reads back {remote[:1]}, not {candidate}")

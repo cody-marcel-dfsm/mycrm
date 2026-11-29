@@ -22,11 +22,14 @@ const HOST_MANIFESTS = { claude: [".claude-plugin/plugin.json"], codex: [".codex
 const DIGEST = "import sys\nfrom pathlib import Path\nfrom vitr import config, gitio\nroot=Path(sys.argv[1]);c=config.load(root)\n" +
   "print(gitio.code_digest(gitio.code_paths(gitio.tree(root, sys.argv[2]), c.code_include, c.code_exclude)))\n";
 const check = name => `node -e "require('fs').appendFileSync('.vitr/checks.log','${name}\\n');process.exit(process.env.FAIL_CHECK==='${name}'?1:0)"`;
+// The build check can stand in for a concurrent publisher creating the release ref meanwhile.
+const RACE = "require('child_process').execFileSync('git',['--git-dir',process.env.RACE_ORIGIN,'update-ref','refs/heads/'+process.env.RACE_REF,process.env.RACE_AT]);";
+const build = `node -e "require('fs').appendFileSync('.vitr/checks.log','build\\n');if(process.env.RACE_ORIGIN){${RACE}}process.exit(process.env.FAIL_CHECK==='build'?1:0)"`;
 
 async function writeVersions(fixture, version, { canonical = version, stale = null, generated = version, host = version, lock = version } = {}) {
   await fixture.write("package-lock.json", JSON.stringify({ name: "my-crm", version: lock, packages: { "": { version: lock } } }));
   await fixture.write("package.json", JSON.stringify({ name: "my-crm", version, scripts: {
-    test: check("test"), build: check("build"), "check:release": check("check:release") } }, null, 2));
+    test: check("test"), build, "check:release": check("check:release") } }, null, 2));
   for (const manifest of [".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
     await fixture.write(`plugins/my-crm/${manifest}`, JSON.stringify({ name: "my-crm", version: manifest === stale ? "1.0.1" : canonical }));
   }
@@ -224,6 +227,22 @@ test("prepare enforces an advancing release version consistent in every copy and
   const result = await r.release(["prepare", "--candidate", commit]);
   assert.match(result.output, /release\/1\.0\.3 already exists/);
   assert.equal(r.remoteRef("refs/heads/release/1.0.3"), r.published);
+});
+
+test("prepare never moves a release ref created concurrently after its absence check", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  await r.approve(spec, commit);
+  // An ancestor of the candidate: an unconditional push would fast-forward it.
+  const race = { RACE_ORIGIN: r.origin, RACE_REF: "release/1.0.1", RACE_AT: r.published };
+  const result = await r.release(["prepare", "--candidate", commit], race);
+  assert.notEqual(result.code, 0, result.output);
+  assert.match(result.output, /stale info|rejected/);
+  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), r.published, "the concurrent ref is kept");
+  // A ref already at the candidate stays reusable.
+  r.git("push", "--quiet", "origin", `${commit}:refs/heads/release/1.0.1`);
+  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), commit);
+  assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
 });
 
 test("Vitr's receipt binds the candidate's code and needs its approving review record", { timeout: 240_000 }, async t => {
