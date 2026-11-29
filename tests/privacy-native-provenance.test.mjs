@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {spawnSync} from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -93,16 +94,38 @@ test("decoded keys, handles, emails and denylist values keep privacy rejection i
   }
 });
 
-test("ignored local Vitr state is outside the scan while tracked sources and packages are not", async t => {
+test("only a checkout's own root .vitr state is outside the privacy scan", async t => {
   const f = await fixture(t), identity = randomUUID();
-  // Vitr's run records, receipts and installation carry generated identifiers.
+  await mkdir(path.join(f.root, ".git"));
+  // Vitr's run records, receipts and installation at the checkout root carry generated identifiers.
   await f.write(".vitr/runs/20261129T000000Z-abcdef/run.json", {run: identity});
   await f.write(".vitr/venv/lib/site.json", {id: identity});
-  await f.write("tools/nested/.vitr/receipts/r.json", {id: identity});
   assert.equal((await f.check()).files_scanned, 0);
-  for (const name of ["src/client.json", "tools/vitr-reviewer.md", "specs/change.json", "dist/my-crm/release-manifest.json", "vitr.toml"]) {
+  for (const name of ["src/.vitr/receipts/r.json", "plugins/my-crm/.vitr/run.json", "tools/nested/.vitr/receipts/r.json", "dist/my-crm/.vitr/run.json",
+    "src/client.json", "tools/vitr-reviewer.md", "specs/change.json", "dist/my-crm/release-manifest.json", "vitr.toml"]) {
     const filename = await f.write(name, `identity ${identity}\n`);
     await assert.rejects(checkPrivacy({root: f.root, includeDist: true, denylistValues: []}), /uuid-value/, name);
+    await rm(filename);
+  }
+  // A package (no .git) scans its .vitr folder like any other.
+  const release = path.join(f.root, "dist/my-crm");
+  await f.write("dist/my-crm/.vitr/run.json", {run: identity});
+  await assert.rejects(checkPrivacy({root: release, includeDist: true, denylistValues: []}), /uuid-value/);
+});
+
+test("only a checkout's own root .vitr state is outside the repository-boundary scan", async t => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.root, ".git"));
+  await f.write("scripts/check-boundary.mjs", await readFile(new URL("../scripts/check-boundary.mjs", import.meta.url), "utf8"));
+  const boundary = () => spawnSync(process.execPath, [path.join(f.root, "scripts/check-boundary.mjs")], {encoding: "utf8"});
+  const sibling = JSON.stringify({dependency: ["file", "../sibling"].join(":")});
+  await f.write(".vitr/venv/package.json", sibling);
+  assert.equal(boundary().status, 0, boundary().stderr);
+  for (const name of ["src/.vitr/package.json", "plugins/my-crm/.vitr/package.json", "src/package.json"]) {
+    const filename = await f.write(name, sibling);
+    const result = boundary();
+    assert.equal(result.status, 1, name);
+    assert.match(result.stderr, /repository-boundary pattern/, name);
     await rm(filename);
   }
 });

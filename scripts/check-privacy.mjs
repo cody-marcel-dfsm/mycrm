@@ -6,7 +6,7 @@ import process from "node:process";
 import {readJson, repositoryRoot} from "./release-utils.mjs";
 
 const policyFile = path.join(repositoryRoot, "config/privacy-policy.json");
-const ignoredDirectories = new Set([".git", ".vitr", "node_modules", "coverage", ".Trash"]);
+const ignoredDirectories = new Set([".git", "node_modules", "coverage", ".Trash"]);
 const textExtensions = new Set([".cjs", ".js", ".json", ".jsonl", ".log", ".md", ".mjs", ".ndjson", ".toml", ".ts", ".tsx", ".txt", ".yaml", ".yml"]);
 const emailPattern = /\b[A-Z0-9._%+-]+@([A-Z0-9.-]+\.[A-Z]{2,})\b/giu;
 function decodedAuditContent(content) {
@@ -30,13 +30,14 @@ function decodedAuditContent(content) {
   return views.join("\n");
 }
 
-async function walk(directory, {includeDist}, files = []) {
+async function walk(directory, {includeDist, skip = null}, files = []) {
   for (const entry of await readdir(directory, {withFileTypes: true})) {
     if (ignoredDirectories.has(entry.name) || (!includeDist && entry.name === "dist")) continue;
     const absolute = path.join(directory, entry.name);
+    if (absolute === skip) continue;
     const metadata = await lstat(absolute);
     if (metadata.isSymbolicLink()) throw new Error(`${path.relative(repositoryRoot, absolute)} is a symbolic link and cannot be privacy-audited`);
-    if (entry.isDirectory()) await walk(absolute, {includeDist}, files);
+    if (entry.isDirectory()) await walk(absolute, {includeDist, skip}, files);
     else if (textExtensions.has(path.extname(entry.name))) files.push(absolute);
   }
   return files;
@@ -61,7 +62,10 @@ export async function checkPrivacy({root = repositoryRoot, includeDist = false, 
   const evidencePatterns = policy.forbidden_evidence_patterns.map(({id, pattern}) => ({id, regex: new RegExp(pattern, "gu")}));
   const denylist = denylistValues ?? await externalDenylist(policy.external_denylist_environment);
   const failures = [];
-  const files = await walk(root, {includeDist});
+  // A checkout's own ignored Vitr state (installation, runs, receipts) at its root is not
+  // source; a .vitr folder anywhere else, or in a package without .git, is scanned.
+  const checkout = await lstat(path.join(root, ".git")).then(() => true, () => false);
+  const files = await walk(root, {includeDist, skip: checkout ? path.join(root, ".vitr") : null});
   for (const file of files) {
     const content = await readFile(file, "utf8");
     const relative = path.relative(root, file);

@@ -3,7 +3,9 @@ import path from "node:path";
 import process from "node:process";
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
-const ignored = new Set([".git", ".vitr", "node_modules", "dist", "coverage", "Vault"]);
+const ignored = new Set([".git", "node_modules", "dist", "coverage", "Vault"]);
+// The checkout's own ignored Vitr state at its root; a .vitr folder anywhere else is scanned.
+const vitrState = path.join(root, ".vitr");
 const textExtensions = new Set([".cjs", ".js", ".json", ".md", ".mjs", ".ts", ".tsx", ".yaml", ".yml"]);
 const forbiddenEverywhere = [
   /(?:^|["'\s])\.\.\/(?:bos_operations_center|LeadDirector|lead-director)(?:\/|["'\s])/i,
@@ -23,6 +25,7 @@ async function walk(directory, files = []) {
   for (const entry of await readdir(directory, {withFileTypes: true})) {
     if (ignored.has(entry.name)) continue;
     const absolute = path.join(directory, entry.name);
+    if (absolute === vitrState) continue;
     const stat = await lstat(absolute);
     if (stat.isSymbolicLink()) throw new Error(`Repository symlink is forbidden: ${path.relative(root, absolute)}`);
     if (entry.isDirectory()) await walk(absolute, files);
