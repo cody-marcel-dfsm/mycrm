@@ -445,11 +445,12 @@ test("status reports where main stands against origin/main", { timeout: 60_000 }
 });
 
 test("the release tool's version copies are exactly this repository's versioned manifests", () => {
+  // -B: importing the tool must not write tools/__pycache__ into the checkout other tests watch.
   const program = "import json,sys,importlib.util\nspec=importlib.util.spec_from_file_location('release',sys.argv[1]+'/tools/release.py')\n" +
     "m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\n" +
     "paths=[m.CANONICAL+'/'+p for p in m.CANONICAL_MANIFESTS]+[m.CLIENTS[c]+'/'+p for c in m.CLIENTS for p in ('.bos-product.json',)+m.HOST_MANIFESTS[c]]\n" +
     "print(json.dumps(paths))";
-  const paths = JSON.parse(execFileSync("python3", ["-c", program, line], { encoding: "utf8" }));
+  const paths = JSON.parse(execFileSync("python3", ["-B", "-c", program, line], { encoding: "utf8" }));
   const version = JSON.parse(execFileSync("git", ["show", "HEAD:package.json"], { cwd: line, encoding: "utf8" })).version;
   const versioned = execFileSync("git", ["grep", "-l", `"version": "${version}"`, "HEAD", "--", "plugins", "clients"], { cwd: line, encoding: "utf8" })
     .split("\n").filter(Boolean).map(name => name.replace(/^HEAD:/, ""));
