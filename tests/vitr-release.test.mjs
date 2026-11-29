@@ -18,17 +18,17 @@ const SSH_URL = `${["git", "github.com"].join("@")}:${REPOSITORY}.git`;
 const CLIENTS = { claude: "clients/claude/plugins/my-crm", codex: "clients/codex/plugins/my-crm",
   copilot: "clients/copilot/products/my-crm", gemini: "clients/gemini/extensions/my-crm", muse: "clients/muse/plugins/my-crm" };
 const HOST_MANIFESTS = { claude: [".claude-plugin/plugin.json"], codex: [".codex-plugin/plugin.json"], copilot: ["plugin.json"],
-  gemini: ["gemini-extension.json", "plugin.json"], muse: [".muse-plugin/plugin.json"] };
+  gemini: ["gemini-extension.json"], muse: [".muse-plugin/plugin.json"] };
 const DIGEST = "import sys\nfrom pathlib import Path\nfrom vitr import config, gitio\nroot=Path(sys.argv[1]);c=config.load(root)\n" +
   "print(gitio.code_digest(gitio.code_paths(gitio.tree(root, sys.argv[2]), c.code_include, c.code_exclude)))\n";
 const check = name => `node -e "require('fs').appendFileSync('.vitr/checks.log','${name}\\n');process.exit(process.env.FAIL_CHECK==='${name}'?1:0)"`;
 
-async function writeVersions(fixture, version, { canonical = version, generated = version, host = version, lock = version } = {}) {
+async function writeVersions(fixture, version, { canonical = version, stale = null, generated = version, host = version, lock = version } = {}) {
   await fixture.write("package-lock.json", JSON.stringify({ name: "my-crm", version: lock, packages: { "": { version: lock } } }));
   await fixture.write("package.json", JSON.stringify({ name: "my-crm", version, scripts: {
     test: check("test"), build: check("build"), "check:release": check("check:release") } }, null, 2));
   for (const manifest of [".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
-    await fixture.write(`plugins/my-crm/${manifest}`, JSON.stringify({ name: "my-crm", version: canonical }));
+    await fixture.write(`plugins/my-crm/${manifest}`, JSON.stringify({ name: "my-crm", version: manifest === stale ? "1.0.1" : canonical }));
   }
   for (const [client, prefix] of Object.entries(CLIENTS)) {
     await fixture.write(`${prefix}/.bos-product.json`, JSON.stringify({ name: "my-crm", client, version: generated }));
@@ -213,6 +213,9 @@ test("prepare enforces an advancing release version consistent in every copy and
   await refused({ version: "1.0" }, /canonical x\.y\.z/);
   await refused({ version: "1.0.2", lock: "1.0.1" }, /package-lock\.json does not carry the release version/);
   await refused({ version: "1.0.2", canonical: "1.0.1" }, /plugins\/my-crm\/\.bos-product\.json does not carry the release version/);
+  for (const stale of [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
+    await refused({ version: "1.0.2", stale }, new RegExp(`plugins/my-crm/${stale.replace(/\./g, "\\.")} does not carry the release version`));
+  }
   await refused({ version: "1.0.2", generated: "1.0.1" }, /generated claude package does not carry the release version/);
   await refused({ version: "1.0.2", host: "1.0.1" }, /clients\/claude\/plugins\/my-crm\/\.claude-plugin\/plugin\.json does not carry/);
   const { spec, commit } = await r.candidate({ version: "1.0.3" });
@@ -420,4 +423,16 @@ test("status reports where main stands against origin/main", { timeout: 60_000 }
   assert.equal((await r.release(["status"])).record.state, "PREPARE");
   r.git("update-ref", "-d", "refs/remotes/origin/main");
   assert.equal((await r.release(["status"])).record.state, "BASELINE_UNAVAILABLE");
+});
+
+test("the release tool's version copies are exactly this repository's versioned manifests", () => {
+  const program = "import json,sys,importlib.util\nspec=importlib.util.spec_from_file_location('release',sys.argv[1]+'/tools/release.py')\n" +
+    "m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\n" +
+    "paths=[m.CANONICAL+'/'+p for p in m.CANONICAL_MANIFESTS]+[m.CLIENTS[c]+'/'+p for c in m.CLIENTS for p in ('.bos-product.json',)+m.HOST_MANIFESTS[c]]\n" +
+    "print(json.dumps(paths))";
+  const paths = JSON.parse(execFileSync("python3", ["-c", program, line], { encoding: "utf8" }));
+  const version = JSON.parse(execFileSync("git", ["show", "HEAD:package.json"], { cwd: line, encoding: "utf8" })).version;
+  const versioned = execFileSync("git", ["grep", "-l", `"version": "${version}"`, "HEAD", "--", "plugins", "clients"], { cwd: line, encoding: "utf8" })
+    .split("\n").filter(Boolean).map(name => name.replace(/^HEAD:/, ""));
+  assert.deepEqual([...paths].sort(), [...versioned].sort());
 });

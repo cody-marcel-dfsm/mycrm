@@ -70,3 +70,21 @@ test("client conformance rejects incomplete skill trees, altered host metadata a
   await writeFile(path.join(root, clientPackages.gemini, "mcp_config.json"), "{}");
   await assert.rejects(checkClients({directory: root}), /Client package inventory drift/);
 });
+
+test("the canonical plugin manifests and every generated host manifest carry the package release version", async () => {
+  const version = (await readJson(path.join(repositoryRoot, "package.json"))).version;
+  const lock = await readJson(path.join(repositoryRoot, "package-lock.json"));
+  assert.equal(lock.version, version);
+  assert.equal(lock.packages[""].version, version);
+  for (const manifest of [".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
+    const document = await readJson(path.join(repositoryRoot, "plugins/my-crm", manifest));
+    assert.equal(document.name, "my-crm", manifest);
+    assert.equal(document.version, version, manifest);
+  }
+  for (const [host, relative] of Object.entries(clientPackages)) {
+    const root = path.join(clientsDirectory, relative);
+    for (const manifest of [manifests[host], ".bos-product.json"]) {
+      assert.equal((await readJson(path.join(root, manifest))).version, version, `${host} ${manifest}`);
+    }
+  }
+});

@@ -51,7 +51,7 @@ CLIENTS = {"claude": "clients/claude/plugins/my-crm", "codex": "clients/codex/pl
            "muse": "clients/muse/plugins/my-crm"}
 CANONICAL_MANIFESTS = (".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
 HOST_MANIFESTS = {"claude": (".claude-plugin/plugin.json",), "codex": (".codex-plugin/plugin.json",),
-                  "copilot": ("plugin.json",), "gemini": ("gemini-extension.json", "plugin.json"),
+                  "copilot": ("plugin.json",), "gemini": ("gemini-extension.json",),
                   "muse": (".muse-plugin/plugin.json",)}
 CLASSIFICATION_VALUES = {"api_version": ("none", "change"), "authentication": ("none", "authentication")}
 # Product checks prepare runs over the exact candidate before anything is pushed.
