@@ -166,6 +166,17 @@ def read_records(paths) -> list[dict]:
     return records
 
 
+def receipt_time(value) -> datetime | None:
+    """A receipt's time in Vitr's canonical UTC form (YYYY-MM-DDTHH:MM:SSZ), or None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=timezone.utc) if parsed.strftime("%Y-%m-%dT%H:%M:%SZ") == value else None
+
+
 def approved_receipt(root: Path, digest: str) -> dict:
     """The newest approved Vitr receipt for this code, by its time, whose approving review
     run record matches its specification seal, request, code and commit. No specification
@@ -173,13 +184,13 @@ def approved_receipt(root: Path, digest: str) -> dict:
     found = []
     for receipt in read_records(sorted((root / ".vitr" / "receipts").glob("*.json"))):
         if receipt.get("kind") == "vitr-receipt/1" and receipt.get("code_sha256") == digest:
-            if not all(isinstance(receipt.get(key), str) and receipt[key]
-                       for key in ("spec", "request_sha256", "commit", "time")):
+            if (not all(isinstance(receipt.get(key), str) and receipt[key] for key in ("spec", "request_sha256", "commit"))
+                    or receipt_time(receipt.get("time")) is None):
                 raise ReleaseError("The Vitr receipt for this code is malformed")
             found.append(receipt)
     if not found:
         raise ReleaseError(f"No approved Vitr receipt covers this candidate's code ({digest}); run tools/vitr review")
-    receipt = max(found, key=lambda record: record["time"])
+    receipt = max(found, key=lambda record: receipt_time(record["time"]))
     runs = read_records(sorted((root / ".vitr" / "runs").glob("*/run.json")))
     if not any(run.get("step") == "review" and run.get("status") == "COMPLETE" and run.get("verdict") == "APPROVED"
                and run.get("request_sha256") == receipt["request_sha256"] and run.get("spec") == receipt["spec"]

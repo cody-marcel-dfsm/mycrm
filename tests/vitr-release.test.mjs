@@ -259,7 +259,8 @@ test("Vitr's receipt binds the candidate's code and needs its approving review r
   // A receipt for other (stale) code does not cover the candidate.
   await r.approve(spec, r.published);
   await refused(/No approved Vitr receipt covers this candidate's code/);
-  for (const receipt of [{ request_sha256: "" }, { time: "" }, { time: null }, { spec: "" }]) {
+  for (const receipt of [{ request_sha256: "" }, { time: "" }, { time: null }, { spec: "" }, { time: "not a time" },
+    { time: "2026-12-05 00:00:01" }, { time: "2026-12-05T00:00:01+00:00" }, { time: "2026-13-05T00:00:01Z" }, { time: "2026-12-05T00:00:01.5Z" }]) {
     await r.clearReviews();
     await r.approve(spec, commit, { receipt });
     await refused(/Vitr receipt for this code is malformed/);
@@ -282,8 +283,8 @@ test("prepare selects the newest receipt by its time, never by file name or spec
   const r = await releaseRepository(t);
   const { spec, commit } = await r.candidate();
   // The older receipt sorts last by name and has no approving run; the newest sorts first and has one.
-  await r.approve(spec, commit, { name: "zzzz", approving: false });
-  const newest = await r.approve(spec, commit, { name: "aaaa" });
+  await r.approve(spec, commit, { name: "zzzz", approving: false, receipt: { time: "2026-12-04T23:59:59Z" } });
+  const newest = await r.approve(spec, commit, { name: "aaaa", receipt: { time: "2026-12-05T00:00:00Z" } });
   let result = await r.release(["prepare", "--candidate", commit]);
   assert.equal(result.code, 0, result.output);
   assert.equal(result.record.receipt, newest.request_sha256);
