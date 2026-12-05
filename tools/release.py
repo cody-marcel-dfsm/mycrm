@@ -3,7 +3,7 @@
 
 status    where canonical main stands against origin/main.
 prepare   the candidate is clean canonical main, fast-forwards the fetched origin/main,
-          advances the release version consistently in package.json, package-lock.json
+          advances the 0.0.x release version consistently in package.json, package-lock.json
           and every canonical plugin and generated client manifest, carries an approved
           Vitr receipt for its code when its code changed, and passes the product suite,
           the release build and the release package check; the exact candidate is then
@@ -111,14 +111,19 @@ def parse_version(value) -> tuple[int, int, int]:
 
 
 def release_versions(root: Path, baseline: str, candidate: str) -> dict:
-    """The candidate's release version advances past published main and every copy agrees."""
+    """The candidate's release version is 0.0.N past published main's patch number and every copy agrees."""
     package = show_json(root, candidate, "package.json")
     version = package.get("version")
     published = show_json(root, baseline, "package.json").get("version")
     if package.get("name") != PACKAGE:
         raise ReleaseError(f"package.json does not name {PACKAGE}")
-    if parse_version(version) <= parse_version(published):
-        raise ReleaseError(f"Release {version} must be greater than published {published}; bump the release version")
+    # Owner direction, Cody, 2026-12-05: every release of this code line is 0.0.N, and the
+    # patch number continues past the published version's patch number.
+    major, minor, patch = parse_version(version)
+    if (major, minor) != (0, 0):
+        raise ReleaseError(f"Release {version} must be a 0.0.x version")
+    if patch <= parse_version(published)[2]:
+        raise ReleaseError(f"Release {version} must advance the patch number past published {published}; bump the release version")
     lock = show_json(root, candidate, "package-lock.json")
     if lock.get("version") != version or (lock.get("packages") or {}).get("", {}).get("version") != version:
         raise ReleaseError("package-lock.json does not carry the release version")

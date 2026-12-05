@@ -31,7 +31,7 @@ async function writeVersions(fixture, version, { canonical = version, stale = nu
   await fixture.write("package.json", JSON.stringify({ name: "my-crm", version, scripts: {
     test: check("test"), build, "check:release": check("check:release") } }, null, 2));
   for (const manifest of [".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
-    await fixture.write(`plugins/my-crm/${manifest}`, JSON.stringify({ name: "my-crm", version: manifest === stale ? "1.0.1" : canonical }));
+    await fixture.write(`plugins/my-crm/${manifest}`, JSON.stringify({ name: "my-crm", version: manifest === stale ? "0.0.1" : canonical }));
   }
   for (const [client, prefix] of Object.entries(CLIENTS)) {
     await fixture.write(`${prefix}/.bos-product.json`, JSON.stringify({ name: "my-crm", client, version: generated }));
@@ -39,14 +39,14 @@ async function writeVersions(fixture, version, { canonical = version, stale = nu
   }
 }
 
-async function releaseRepository(t) {
+async function releaseRepository(t, { published: publishedVersion = "0.0.0" } = {}) {
   const fixture = await syntheticRepository(t, "mycrm-release-");
   const origin = `${fixture.repo}.origin.git`;
   t.after(() => rm(origin, { recursive: true, force: true }));
   execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
-  await writeVersions(fixture, "1.0.0");
+  await writeVersions(fixture, publishedVersion);
   await fixture.write("tests/fixed.test.mjs", "import test from 'node:test';test('fixed',()=>{});\n");
-  const published = fixture.commit("published 1.0.0");
+  const published = fixture.commit(`published ${publishedVersion}`);
   // As in the canonical checkout: an HTTPS fetch URL and an SSH push URL for one repository.
   fixture.git("remote", "add", "origin", HTTPS_URL);
   fixture.git("config", "remote.origin.pushurl", SSH_URL);
@@ -90,7 +90,7 @@ async function releaseRepository(t) {
   };
   const clearReviews = () => Promise.all(["receipts", "runs"].map(name => rm(join(fixture.repo, ".vitr", name), { recursive: true, force: true })));
   // A releasable candidate: a code change, its spec, the advanced version.
-  const candidate = async ({ version = "1.0.1", effects = [], ...copies } = {}) => {
+  const candidate = async ({ version = "0.0.1", effects = [], ...copies } = {}) => {
     await fixture.write("source.mjs", `export default ${JSON.stringify(version)};\n`);
     const spec = await fixture.seal(`specs/change-${version}.json`, { base: remoteMain(),
       classifications: { api_version: "none", protected_effects: effects, authentication: "none" } });
@@ -134,17 +134,17 @@ test("prepare checks versions, the receipt and the product checks, then pushes t
   const result = await r.release(["prepare", "--candidate", commit]);
   assert.equal(result.code, 0, result.output);
   assert.equal(result.record.kind, "mycrm-release/1");
-  assert.equal(result.record.branch, "release/1.0.1");
+  assert.equal(result.record.branch, "release/0.0.1");
   assert.equal(result.record.baseline, baseline);
-  assert.equal(result.record.version, "1.0.1");
-  assert.equal(result.record.published_version, "1.0.0");
+  assert.equal(result.record.version, "0.0.1");
+  assert.equal(result.record.published_version, "0.0.0");
   assert.equal(result.record.code_sha256, r.digest(commit));
   assert.deepEqual(result.record.safety_checks, ["test", "build", "check:release"]);
   assert.deepEqual(await r.checks(), ["test", "build", "check:release"]);
   assert.deepEqual(result.record.destination, { url: HTTPS_URL, push_url: SSH_URL, repository: REPOSITORY });
   assert.equal("protected_effects" in result.record, false);
   assert.equal("owner_instruction" in result.record, false);
-  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), commit);
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), commit);
   assert.equal(r.remoteMain(), baseline, "prepare never moves main");
   const again = await r.release(["prepare", "--candidate", commit]);
   assert.equal(again.code, 0, "preparing the same candidate again is idempotent");
@@ -158,7 +158,7 @@ test("prepare refuses an unfit checkout, a failing product check or a mismatched
     const result = await r.release(args, env);
     assert.notEqual(result.code, 0, result.output);
     assert.match(result.output, pattern);
-    assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null, "nothing was pushed");
+    assert.equal(r.remoteRef("refs/heads/release/0.0.1"), null, "nothing was pushed");
   };
   await refused(["prepare", "--candidate", "main"], /full 40-character/);
   await refused(["prepare", "--candidate", r.published], /not the current main commit/);
@@ -200,7 +200,7 @@ test("prepare refuses an already published or diverged candidate", { timeout: 12
   result = await r.release(["prepare", "--candidate", commit]);
   assert.notEqual(result.code, 0);
   assert.match(result.output, /does not fast-forward origin\/main/);
-  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null);
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), null);
 });
 
 test("prepare enforces an advancing release version consistent in every copy and never reuses a release branch", { timeout: 240_000 }, async t => {
@@ -213,22 +213,44 @@ test("prepare enforces an advancing release version consistent in every copy and
     assert.match(result.output, pattern);
     assert.deepEqual(await r.checks(), [], "no check ran and nothing was pushed");
   };
-  await refused({ version: "1.0.0" }, /must be greater than published 1\.0\.0/);
-  await refused({ version: "0.9.9" }, /must be greater than published 1\.0\.0/);
-  await refused({ version: "1.0" }, /canonical x\.y\.z/);
-  await refused({ version: "1.0.2", lock: "1.0.1" }, /package-lock\.json does not carry the release version/);
-  await refused({ version: "1.0.2", canonical: "1.0.1" }, /plugins\/my-crm\/\.bos-product\.json does not carry the release version/);
+  await refused({ version: "0.0.0" }, /must advance the patch number past published 0\.0\.0/);
+  await refused({ version: "0.1.1" }, /must be a 0\.0\.x version/);
+  await refused({ version: "0.0" }, /canonical x\.y\.z/);
+  await refused({ version: "0.0.2", lock: "0.0.1" }, /package-lock\.json does not carry the release version/);
+  await refused({ version: "0.0.2", canonical: "0.0.1" }, /plugins\/my-crm\/\.bos-product\.json does not carry the release version/);
   for (const stale of [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
-    await refused({ version: "1.0.2", stale }, new RegExp(`plugins/my-crm/${stale.replace(/\./g, "\\.")} does not carry the release version`));
+    await refused({ version: "0.0.2", stale }, new RegExp(`plugins/my-crm/${stale.replace(/\./g, "\\.")} does not carry the release version`));
   }
-  await refused({ version: "1.0.2", generated: "1.0.1" }, /generated claude package does not carry the release version/);
-  await refused({ version: "1.0.2", host: "1.0.1" }, /clients\/claude\/plugins\/my-crm\/\.claude-plugin\/plugin\.json does not carry/);
-  const { spec, commit } = await r.candidate({ version: "1.0.3" });
+  await refused({ version: "0.0.2", generated: "0.0.1" }, /generated claude package does not carry the release version/);
+  await refused({ version: "0.0.2", host: "0.0.1" }, /clients\/claude\/plugins\/my-crm\/\.claude-plugin\/plugin\.json does not carry/);
+  const { spec, commit } = await r.candidate({ version: "0.0.3" });
   await r.approve(spec, commit);
-  execFileSync("git", ["--git-dir", r.origin, "update-ref", "refs/heads/release/1.0.3", r.published]);
+  execFileSync("git", ["--git-dir", r.origin, "update-ref", "refs/heads/release/0.0.3", r.published]);
   const result = await r.release(["prepare", "--candidate", commit]);
-  assert.match(result.output, /release\/1\.0\.3 already exists/);
-  assert.equal(r.remoteRef("refs/heads/release/1.0.3"), r.published);
+  assert.match(result.output, /release\/0\.0\.3 already exists/);
+  assert.equal(r.remoteRef("refs/heads/release/0.0.3"), r.published);
+});
+
+test("every release is 0.0.N: a 0.2.62 baseline moves to 0.0.63 and later releases advance the 0.0.x patch", { timeout: 240_000 }, async t => {
+  const r = await releaseRepository(t, { published: "0.2.62" });
+  const refused = async (version, pattern) => {
+    const { spec, commit } = await r.candidate({ version });
+    await r.approve(spec, commit);
+    const result = await r.release(["prepare", "--candidate", commit]);
+    assert.notEqual(result.code, 0, result.output);
+    assert.match(result.output, pattern);
+    assert.equal(r.remoteRef(`refs/heads/release/${version}`), null, "nothing was pushed");
+    assert.deepEqual(await r.checks(), [], "no check ran");
+  };
+  for (const version of ["0.1.0", "0.2.63", "0.3.0", "1.0.0"]) await refused(version, /must be a 0\.0\.x version/);
+  for (const version of ["0.0.61", "0.0.62"]) await refused(version, /must advance the patch number past published 0\.2\.62/);
+  const { spec, commit } = await r.candidate({ version: "0.0.63" });
+  await r.approve(spec, commit);
+  const result = await r.release(["prepare", "--candidate", commit]);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.record.version, "0.0.63");
+  assert.equal(result.record.published_version, "0.2.62");
+  assert.equal(r.remoteRef("refs/heads/release/0.0.63"), commit);
 });
 
 test("prepare never moves a release ref created concurrently after its absence check", { timeout: 120_000 }, async t => {
@@ -236,14 +258,14 @@ test("prepare never moves a release ref created concurrently after its absence c
   const { spec, commit } = await r.candidate();
   await r.approve(spec, commit);
   // An ancestor of the candidate: an unconditional push would fast-forward it.
-  const race = { RACE_ORIGIN: r.origin, RACE_REF: "release/1.0.1", RACE_AT: r.published };
+  const race = { RACE_ORIGIN: r.origin, RACE_REF: "release/0.0.1", RACE_AT: r.published };
   const result = await r.release(["prepare", "--candidate", commit], race);
   assert.notEqual(result.code, 0, result.output);
   assert.match(result.output, /stale info|rejected/);
-  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), r.published, "the concurrent ref is kept");
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), r.published, "the concurrent ref is kept");
   // A ref already at the candidate stays reusable.
-  r.git("push", "--quiet", "origin", `${commit}:refs/heads/release/1.0.1`);
-  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), commit);
+  r.git("push", "--quiet", "origin", `${commit}:refs/heads/release/0.0.1`);
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), commit);
   assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
 });
 
@@ -254,7 +276,7 @@ test("Vitr's receipt binds the candidate's code and needs its approving review r
     const result = await r.release(["prepare", "--candidate", commit]);
     assert.notEqual(result.code, 0, result.output);
     assert.match(result.output, pattern);
-    assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null);
+    assert.equal(r.remoteRef("refs/heads/release/0.0.1"), null);
   };
   // A receipt for other (stale) code does not cover the candidate.
   await r.approve(spec, r.published);
@@ -290,7 +312,7 @@ test("prepare selects the newest receipt by its time, never by file name or spec
   assert.equal(result.record.receipt, newest.request_sha256);
   // Reversed: the newest receipt (first by name) lacks its approving run, so the older one never stands in.
   await r.clearReviews();
-  execFileSync("git", ["--git-dir", r.origin, "update-ref", "-d", "refs/heads/release/1.0.1"]);
+  execFileSync("git", ["--git-dir", r.origin, "update-ref", "-d", "refs/heads/release/0.0.1"]);
   await r.approve(spec, commit, { name: "zzzz" });
   await r.approve(spec, commit, { name: "aaaa", approving: false });
   result = await r.release(["prepare", "--candidate", commit]);
@@ -307,20 +329,20 @@ test("prepare selects the newest receipt by its time, never by file name or spec
 
 test("release version metadata is code, so a version-only release still needs its receipt", { timeout: 120_000 }, async t => {
   const r = await releaseRepository(t);
-  await writeVersions(r, "1.0.1");
+  await writeVersions(r, "0.0.1");
   const commit = r.commit("version only");
   const result = await r.release(["prepare", "--candidate", commit]);
   assert.notEqual(result.code, 0);
   assert.match(result.output, /No approved Vitr receipt/);
-  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), null);
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), null);
 });
 
 // Publishes a prepared candidate against a successful CI run on its release branch.
 async function prepareAndPublish(t, r, commit) {
   const prepared = await r.release(["prepare", "--candidate", commit]);
   assert.equal(prepared.code, 0, prepared.output);
-  assert.equal(r.remoteRef("refs/heads/release/1.0.1"), commit);
-  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), commit);
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/0.0.1")] }));
   const published = await r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05"], { RELEASE_GITHUB_API: api });
   assert.equal(published.code, 0, published.output);
   assert.equal(r.remoteMain(), commit);
@@ -341,8 +363,8 @@ test("a range whose specifications and review classify protected effects prepare
   r.commit("protected change");
   const spec = await r.seal("specs/change.json", { base: baseline, title: "Revised",
     classifications: { api_version: "none", protected_effects: ["permission-authority"], authentication: "none" } });
-  await writeVersions(r, "1.0.1");
-  const commit = r.commit("revise the spec and release 1.0.1");
+  await writeVersions(r, "0.0.1");
+  const commit = r.commit("revise the spec and release 0.0.1");
   await r.approve(spec, commit, { effects: ["tenant-isolation"] });
   await prepareAndPublish(t, r, commit);
 });
@@ -357,8 +379,8 @@ test("an obsolete malformed specification version in the range never stops the r
   const malformed = r.vitr("check", "--base", baseline, "--context", "build");
   assert.notEqual(malformed.code, 0, malformed.output);
   const spec = await r.seal("specs/change.json", { base: baseline });
-  await writeVersions(r, "1.0.1");
-  const commit = r.commit("replace it with the sealed specification and release 1.0.1");
+  await writeVersions(r, "0.0.1");
+  const commit = r.commit("replace it with the sealed specification and release 0.0.1");
   const checked = r.vitr("check", "--base", baseline, "--context", "build");
   assert.equal(checked.code, 0, checked.output);
   await r.approve(spec, commit);
@@ -373,7 +395,7 @@ test("an ordinary release publishes, and publish takes no owner-instruction opti
   const refused = await r.release(["publish", "--candidate", commit, "--owner-instruction", "record.json", "--deadline", "1"]);
   assert.notEqual(refused.code, 0);
   assert.match(refused.output, /unrecognized arguments: --owner-instruction/);
-  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/0.0.1")] }));
   const result = await r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05"], { RELEASE_GITHUB_API: api });
   assert.equal(result.code, 0, result.output);
   assert.equal("owner_instruction" in result.record, false);
@@ -387,7 +409,7 @@ test("publish refuses a destination that changed after preparation", { timeout: 
   assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
   const baseline = r.remoteMain();
   r.git("config", "remote.origin.pushurl", `${["git", "github.com"].join("@")}:other/repository.git`);
-  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/0.0.1")] }));
   const result = await r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05"], { RELEASE_GITHUB_API: api });
   assert.notEqual(result.code, 0);
   assert.match(result.output, /push URL names a different repository|destination changed since preparation/);
@@ -400,7 +422,7 @@ test("publish waits for the exact commit's newest CI run and its test job, then 
   await r.approve(spec, commit);
   assert.match((await r.release(["publish", "--candidate", commit])).output, /No prepared release/);
   assert.equal((await r.release(["prepare", "--candidate", commit])).code, 0);
-  const branch = "release/1.0.1";
+  const branch = "release/0.0.1";
   const baseline = r.remoteMain();
   let responses = [], jobs = () => testJob(commit);
   const api = await ciServer(t, commit, url => {
@@ -453,7 +475,7 @@ test("publish refuses when remote main moved after preparation", { timeout: 120_
   execFileSync("git", ["-C", moved, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "moved"]);
   execFileSync("git", ["-C", moved, "push", "--quiet", "origin", "main"]);
   const movedMain = r.remoteMain();
-  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/1.0.1")] }));
+  const api = await ciServer(t, commit, () => ({ workflow_runs: [workflowRun(commit, "release/0.0.1")] }));
   const result = await r.release(["publish", "--candidate", commit, "--deadline", "5", "--interval", "0.05"], { RELEASE_GITHUB_API: api });
   assert.notEqual(result.code, 0);
   assert.equal(r.remoteMain(), movedMain, "the lease refused to overwrite the moved main");

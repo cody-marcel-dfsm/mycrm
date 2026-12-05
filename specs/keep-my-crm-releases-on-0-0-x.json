@@ -1,0 +1,85 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Release preparation accepts only canonical 0.0.N candidate versions whose patch number exceeds the published baseline's patch number. A published 0.2.62 baseline accepts 0.0.63 and rejects 0.0.62, lower patches, 0.1.0, 0.3.0 and 1.0.0; ordinary 0.0.x baselines follow the same rule. Malformed versions remain rejected.",
+      "id": "A1"
+    },
+    {
+      "criterion": "This release carries 0.0.63 in package.json, both root package-lock.json version fields, all three canonical plugin manifests and every generated client version representation. Clients are regenerated with npm run build:clients, preserving canonical content and BOS delegation.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Existing manifest consistency, approved receipt, product checks, immutable release refs, exact-candidate CI, destination verification, leased fast-forward and read-back safeguards remain effective. Existing published release refs remain unchanged.",
+      "id": "A3"
+    },
+    {
+      "criterion": "A focused synthetic regression demonstrates failure on the parent implementation and success after the correction. Existing release fixtures use 0.0.x except deliberate invalid candidates and historical migration baselines.",
+      "id": "A4"
+    }
+  ],
+  "base": "ab3c9b03d7bf6470c3afde90bc83a87a801e7786",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Package release version: canonical 0.0.N with a strictly increasing patch number relative to published main."
+  ],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "tools/release.py",
+    "tests/vitr-release.test.mjs",
+    "tests/client-packages.test.mjs",
+    "scripts/build-clients.mjs",
+    "package.json",
+    "README.md"
+  ],
+  "scope": [
+    "tools/release.py",
+    "tests/vitr-release.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/**"
+  ],
+  "seal": "15a308eebdf1f17791b86056ada1a840c69736b9cb76b3da7b907614a154a794",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-05T23:23:29Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Add fail-before/pass-after migration and subsequent patch-progression cases; verify invalid candidates cause no publication, preserve historical refs, and retain the existing release safeguard coverage using valid 0.0.x fixtures.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A2"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify canonical and generated manifest version consistency, complete generated-client parity including embedded version descriptions, and preserved BOS-only delegation.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Keep My CRM releases on 0.0.x",
+  "verdict": "APPROVED"
+}
