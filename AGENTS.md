@@ -81,8 +81,8 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
   technical defects and unrequested public API versions. Authentication labels,
   filenames and ordinary compatible corrections create no human gate.
 - Vitr settles concrete credential-trust, permission-authority, tenant-isolation or
-  incompatible-public-contract effects at proposal time, against Cody's direct
-  request the proposal cites, and seals only a specification it will approve. Owner
+  incompatible-public-contract effects by technical review alone, with no owner
+  gate, and seals only a specification it will approve. Owner
   direction, Cody, 2026-12-05: "Specs should not stop the release specs are given at
   proposal time and the oracle should give a spec it will approved. Unapproved specs
   are a huge defect", and "I should not be required to participate in specs. That's
@@ -157,9 +157,11 @@ instructions directly.
 - The owner-approved family authentication topology uses one BOS-managed
   connection for every accessible MCP. My CRM's MCP delegates authentication
   to the BOS plugin and declares no separate login, OAuth binding, token, or
-  credential lifecycle. Vitr settles a specifically protected future effect at
-  proposal time against the direct owner request the proposal cites; the release
-  reads no specification.
+  credential lifecycle. Protected effects carry no owner gate (owner direction,
+  Cody, 2026-12-05: "Remove the gate. It should not be there. Put a comment in
+  stopping future such gates"): Vitr reviews them technically, the release reads
+  no specification, and no review, specification or release step ever adds an
+  owner request, citation, approval or instruction requirement for them.
 - Projects-level coordination access creates no sibling source, filesystem,
   build, package, runtime, database, or release dependency.
 

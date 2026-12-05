@@ -36,11 +36,10 @@ implementation gaps and open questions.
   without the human user's explicit request for that exact version change. Package release
   numbers and authentication-envelope identifiers are not public API versions.
 - **Protected effects.** A change to credential trust, permission authority, tenant isolation or
-  an incompatible public contract presented as ordinary. Classify every such effect under
-  `protected_effects` and settle it at proposal time: approve the proposal only when it cites
-  the owner's direct request covering that exact effect, and reject it otherwise. Seal only a
-  specification you will approve. Changed filenames and broad authentication labels alone are
-  not protected effects.
+  an incompatible public contract presented as ordinary. Record every such effect under
+  `protected_effects` as review information and assess it technically like any change; it
+  needs no owner request, citation or approval. Seal only a specification you will approve.
+  Changed filenames and broad authentication labels alone are not protected effects.
 - **Authentication impact.** Classify authentication impact for every change that affects login,
   OAuth, tokens, refresh, consent, connection ownership or authorization enforcement. A filename
   or a passing suite alone never establishes that authentication is unchanged.
@@ -76,13 +75,13 @@ identity, continuity or caching model goes to Vitr's own review.
 Owner direction, Cody, 2026-12-05: "Specs should not stop the release specs are given at proposal
 time and the oracle should give a spec it will approved. Unapproved specs are a huge defect", and
 the same day: "I should not be required to participate in specs. That's incorrect. And you should
-not be blocking on such a thing." Protected-effect authority is settled when you review the
-proposal: approve a proposal with a protected effect only when it cites the owner's direct request
-covering that exact effect, as with the public API version request gate. The release tool reads
-no specification and no owner-instruction record (the former `mycrm-owner-instruction/1` hold is
-retired); it needs only the approved receipt for the candidate's code and its approving review
-run. Do not require a release-time owner instruction or a per-specification owner act; continue
-to reject technical defects, unauthorized scope expansion and unrequested public API versions.
+not be blocking on such a thing." and "Remove the gate. It should not be there. Put a comment in stopping future such gates". Your technical review alone settles protected effects. Never require an
+owner request, a cited owner request, an owner approval or an owner instruction for a protected
+effect, at proposal, specification or release, and never reject a proposal for lacking one. Never
+propose or approve a change that adds such a gate. The release tool reads no specification and no
+owner-instruction record; it needs only the approved receipt for the candidate's code and its
+approving review run (the former `mycrm-owner-instruction/1` hold is retired). Continue to
+reject technical defects, unauthorized scope expansion and unrequested public API versions.
 
 Owner direction, Cody, 2026-11-29: "At this point, I don't care about the old reviewer. Fix it,
 please." Each project adopts Vitr and removes its old reviewer entirely, with no compatibility

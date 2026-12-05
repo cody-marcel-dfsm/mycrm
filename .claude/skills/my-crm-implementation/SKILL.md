@@ -77,8 +77,11 @@ tools/vitr review specs/<spec>.json
 
 Repair every finding, commit, test and review again until `APPROVED` with no open
 high-risk findings. An approved review writes a receipt bound to the candidate's code.
-Vitr settles protected effects at proposal time against Cody's direct request the
-proposal cites; cite that request in the proposal. The release reads no specification.
+No owner gates (owner direction, Cody, 2026-12-05: "Remove the gate. It should not be there. Put a comment in stopping future such gates"). Protected effects
+carry no owner request, citation, approval or instruction requirement at proposal,
+specification or release; review them technically like any change. Never add an owner
+gate of that kind to any review, specification or release step.
+The release reads no specification.
 
 ## 6. Re-sync and release
 

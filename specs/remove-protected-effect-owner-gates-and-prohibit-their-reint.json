@@ -1,0 +1,100 @@
+{
+  "acceptance": [
+    {
+      "criterion": "All affected active instructions require technical assessment and classification of concrete protected effects without requiring an owner request, citation, approval or instruction. They explicitly prohibit adding such a gate at proposal, specification or release.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Technical rejection, scope control, the exact public API-version request requirement, separate spending controls, and BOS runtime authentication and authorization boundaries remain intact.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Implementation skill copies remain identical; tools/release.py changes only its module docstring; Vault remains untracked and maintainer workflows remain excluded from product packages.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The focused regression fails against the base instructions and passes after correction. It detects the existing contradictory AGENTS.md citation requirement despite line wrapping, and detects restoration of superseded requirements in every affected active instruction. Historical superseded text is distinguished from current policy.",
+      "id": "A4"
+    }
+  ],
+  "base": "1b174d989f6a7405d73208897bdf58513fe0dcca",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "Both active AGENTS.md policy sections consistently state the no-gate rule.",
+        "The regression detects the currently retained citation requirement.",
+        "Restoring superseded requirements causes failure.",
+        "Run the selected test in an environment permitting child processes and retain actual fail-before/pass-after results."
+      ],
+      "affected_paths": [
+        "AGENTS.md",
+        "tests/vitr-removal.test.mjs"
+      ],
+      "id": "F001",
+      "origin": "initial",
+      "reproduction": "AGENTS.md retains a proposal-specific citation requirement in its review-process section. Evaluating the added OWNER_GATE pattern against the file returns false despite that requirement being present. The full test attempt stopped before assertions with spawnSync git EPERM.",
+      "required_behavior": "Correct every active occurrence and strengthen the regression to detect the existing wording across line breaks, alongside the explicit prohibition on future protected-effect owner gates.",
+      "risk": "medium",
+      "state": "open",
+      "summary": "The draft regression misses the remaining active citation requirement in AGENTS.md."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "vitr.toml",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/docs/review-deployment-approval.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "tools/vitr-reviewer.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    "tools/release.py",
+    "tests/vitr-removal.test.mjs",
+    "package.json"
+  ],
+  "replaces": "5391efc5d6b03697f52b6477d793ba92b42cdb2d4eec60573bc483fb5f4ae2dc",
+  "scope": [
+    "AGENTS.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    "tools/vitr-reviewer.md",
+    "tools/release.py",
+    "tests/vitr-removal.test.mjs",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/docs/review-deployment-approval.md"
+  ],
+  "seal": "cfa7c9b9674d88ab3c0fe1ba99ca0b8261641aa04d162f288cf0e3a5dc1e452f",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-05T22:51:20Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify consistent no-gate instructions, retained safeguards, mirrored skills, docstring-only release changes and package/privacy boundaries. Normalize whitespace when detecting obsolete requirements, demonstrate fail-before/pass-after, and verify restored contradictory requirements fail.",
+      "target": "tests/vitr-removal.test.mjs"
+    }
+  ],
+  "title": "Remove protected-effect owner gates and prohibit their reintroduction",
+  "verdict": "APPROVED"
+}

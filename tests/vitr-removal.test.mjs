@@ -103,10 +103,20 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   const reviewer = await read("tools/vitr-reviewer.md");
   for (const rule of ["Hard repository boundary", "Authentication delegation", "Execution plane", "Customer data and Vault privacy",
     "Package isolation", "Public API version request gate", "Protected effects", "## The reviewer itself", "decisions 0002", "0003",
-    "Protected effects are settled at proposal time", "Specs should not stop the release", "I don't care about the old reviewer"]) assert.ok(reviewer.includes(rule), rule);
+    "Protected effects are settled at proposal time", "Specs should not stop the release", "Remove the gate", "I don't care about the old reviewer"]) assert.ok(reviewer.includes(rule), rule);
   for (const name of ["my-crm-implementation", "ship-it"]) {
     assert.doesNotMatch(await read(`.agents/skills/${name}/SKILL.md`), /--owner-instruction|mycrm-owner-instruction/, name);
   }
+  // Owner direction, Cody, 2026-12-05: "Remove the gate. It should not be there." No active
+  // instruction may require an owner request, citation or approval for a protected effect.
+  // Whitespace is collapsed so wording wrapped across lines is still caught.
+  const OWNER_GATE = /proposal cites|cites the owner|cite that request|owner's direct request|direct request covering|standing approval|only when it cites/i;
+  for (const path of ["AGENTS.md", "CLAUDE.md", "README.md", "tools/vitr-reviewer.md", "tools/release.py",
+    ...tracked.filter(name => /^(?:\.agents|\.claude)\/skills\//.test(name))]) {
+    assert.doesNotMatch((await read(path)).replace(/\s+/g, " "), OWNER_GATE, path);
+  }
+  assert.match(reviewer, /never reject a proposal for lacking one/);
+  assert.match(agents, /Protected effects carry no owner gate/);
 });
 
 test("Vitr's tooling and records stay out of the packages and carry no private material", async () => {
