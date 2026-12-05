@@ -77,8 +77,8 @@ tools/vitr review specs/<spec>.json
 
 Repair every finding, commit, test and review again until `APPROVED` with no open
 high-risk findings. An approved review writes a receipt bound to the candidate's code.
-Record any protected effect the review classifies; it needs Cody's own instruction at
-publication.
+Vitr settles protected effects at proposal time against Cody's direct request the
+proposal cites; cite that request in the proposal. The release reads no specification.
 
 ## 6. Re-sync and release
 
@@ -94,8 +94,6 @@ integrated candidate; any commit that changes code after an approval needs its o
 test and review, since the receipt binds the candidate's code. `release:prepare`
 checks the receipt, runs the product checks and pushes the exact candidate to
 `release/<version>`; `release:publish` waits for that branch's successful `ci.yml` run
-and fast-forwards main with a lease. A range with protected effects needs
-`--owner-instruction <file>`, a `mycrm-owner-instruction/1` record of Cody's own
-verbatim direct instruction for that candidate, destination and effects. Publication
+and fast-forwards main with a lease; neither step reads a specification. Publication
 uses the SSH push URL and needs no `gh` login. If a step needs something you cannot
 do, stop at the last verified step and state exactly what is needed.

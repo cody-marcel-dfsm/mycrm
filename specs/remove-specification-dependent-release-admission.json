@@ -1,0 +1,123 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Release preparation and publication neither enumerate nor parse specification files or historical specification versions. A protected-effect range and a range containing an obsolete malformed specification replaced by a valid candidate specification can prepare and publish without an owner-instruction record. Preserve fail-before/pass-after evidence for these regressions.",
+      "id": "A1"
+    },
+    {
+      "criterion": "For changed code, preparation selects the newest approved Vitr receipt by its time for the candidate's Vitr-computed code digest, independently of receipt filenames and specification membership in the release range. It requires a completed APPROVED review run matching the receipt's specification seal, request, code digest and commit, without opening a specification. Missing, malformed, stale or mismatched approval evidence still prevents preparation.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Remove specification-range and protected-effect aggregation, owner-instruction validation and the --owner-instruction option. Newly prepared and published release records contain neither protected_effects nor owner_instruction; retain their candidate, baseline, version, destination, receipt, checks and publication evidence.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Preserve canonical-main cleanliness, fetched-baseline ancestry, advancing consistent versions, product checks, immutable version-named release refs, destination checks, exact newest release-branch CI run and successful test-job requirements, publication lease and remote read-back. Keep all refusal tests except those enforcing intentionally removed specification or owner-instruction admission.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Update reviewer and maintainer instructions consistently: proposal review settles concrete protected effects against the cited direct owner request before sealing; completed review continues to reject technical defects, unauthorized scope expansion and unrequested public API versions. Release reads no specification and requests no additional per-specification owner act. Canonical and mirrored skills remain identical. Constitution 1.8.8 records the supersession, and the prior deployment-approval document is marked superseded for release tooling; Vault material remains private.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Leave the deterministic CI specification-and-test gate unchanged, including rejection of malformed candidate specifications. Preserve product runtime authentication, public API versions, package isolation and product checks. Any release version advance is consistent across canonical and generated manifests.",
+      "id": "A6"
+    }
+  ],
+  "base": "8d97f45606d4d866f0f9725205411c716681295d",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": [
+      "permission-authority"
+    ]
+  },
+  "data_types": [
+    "mycrm-release/1 records: remove protected_effects and owner_instruction fields",
+    "Release publish CLI: remove --owner-instruction",
+    "Vitr receipt and review-run formats remain unchanged"
+  ],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/review-deployment-approval.md",
+    "tools/vitr-reviewer.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md"
+  ],
+  "scope": [
+    "tools/release.py",
+    "tools/vitr-reviewer.md",
+    "AGENTS.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/ship-it/SKILL.md",
+    "tests/vitr-release.test.mjs",
+    "tests/vitr-removal.test.mjs",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/review-deployment-approval.md",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/**/.bos-product.json",
+    "clients/**/.claude-plugin/plugin.json",
+    "clients/**/.codex-plugin/plugin.json",
+    "clients/**/plugin.json",
+    "clients/**/gemini-extension.json",
+    "clients/**/.muse-plugin/plugin.json"
+  ],
+  "seal": "d011713780bff6ac9d4c1dcd70b35235d28852b6e4182167c0d38ff805a9c24e",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-05T19:29:02Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A6"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise synthetic prepare/publish flows for protected classifications and replaced malformed historical specifications; verify absent authority fields, time-based receipt selection with filename order reversed, exact approving-run matching, and retained version, destination, CI, concurrency and publication refusals.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A3",
+        "A5",
+        "A6"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify consistent maintained instructions and mirrored skills, removal of release-time owner-instruction guidance, continued completed technical review and exact API-version request requirements, and preservation of deterministic and product checks. Inspect the private constitutional amendment separately without incorporating Vault text into tracked tests.",
+      "target": "tests/vitr-removal.test.mjs"
+    },
+    {
+      "covers": [
+        "A4",
+        "A6"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Confirm CI still runs product checks and the unchanged deterministic Vitr range gate, with correct release-branch range selection and no model step.",
+      "target": "tests/vitr-ci.test.mjs"
+    }
+  ],
+  "title": "Remove specification-dependent release admission",
+  "verdict": "APPROVED"
+}

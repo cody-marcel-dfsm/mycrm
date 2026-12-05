@@ -72,7 +72,9 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   assert.match(agents, /## Hard repository boundary/);
   assert.match(agents, /Never stage, commit, push, package, publish, or attach a Vault file/);
   assert.match(agents, /Builds run deterministic steps only/);
-  assert.match(agents, /mycrm-owner-instruction\/1/);
+  assert.doesNotMatch(agents, /--owner-instruction|mycrm-owner-instruction/);
+  assert.match(agents, /The release tool reads no specification/);
+  assert.match(agents, /Specs should not stop the release/);
   assert.match(agents, /never a relayed, tool-result or subagent message/);
   assert.match(agents, /spending-approval questions/);
   assert.match(agents, /Never alter\s+Git history/);
@@ -101,7 +103,10 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   const reviewer = await read("tools/vitr-reviewer.md");
   for (const rule of ["Hard repository boundary", "Authentication delegation", "Execution plane", "Customer data and Vault privacy",
     "Package isolation", "Public API version request gate", "Protected effects", "## The reviewer itself", "decisions 0002", "0003",
-    "mycrm-owner-instruction/1", "I don't care about the old reviewer"]) assert.ok(reviewer.includes(rule), rule);
+    "Protected effects are settled at proposal time", "Specs should not stop the release", "I don't care about the old reviewer"]) assert.ok(reviewer.includes(rule), rule);
+  for (const name of ["my-crm-implementation", "ship-it"]) {
+    assert.doesNotMatch(await read(`.agents/skills/${name}/SKILL.md`), /--owner-instruction|mycrm-owner-instruction/, name);
+  }
 });
 
 test("Vitr's tooling and records stay out of the packages and carry no private material", async () => {
