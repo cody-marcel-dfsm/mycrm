@@ -77,11 +77,12 @@ tools/vitr review specs/<spec>.json
 
 Repair every finding, commit, test and review again until `APPROVED` with no open
 high-risk findings. An approved review writes a receipt bound to the candidate's code.
-No owner gates (owner direction, Cody, 2026-12-05: "Remove the gate. It should not be there. Put a comment in stopping future such gates"). Protected effects
-carry no owner request, citation, approval or instruction requirement at proposal,
-specification or release; review them technically like any change. Never add an owner
-gate of that kind to any review, specification or release step.
-The release reads no specification.
+Protected effects (credential trust, permission authority, tenant isolation and
+incompatible public contracts) are the areas with the most regressions. Name each one
+in the proposal with the tests aimed at its risk: denied and negative cases,
+cross-tenant access attempts, permission boundaries, credential lifecycle and
+compatibility for existing callers. Vitr reviews those changes with heightened
+scrutiny. The release reads no specification.
 
 ## 6. Re-sync and release
 

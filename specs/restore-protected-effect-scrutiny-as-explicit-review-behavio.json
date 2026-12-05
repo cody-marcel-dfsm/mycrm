@@ -1,0 +1,73 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Reviewer instructions require tracing affected enforcement paths, risk-targeted tests, findings for missing coverage, and approval when coverage passes and enforcement holds. All four protected-effect categories remain explicitly classified.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Active repository guidance consistently describes heightened technical scrutiny in positive wording, with identical implementation skill copies. Protected effects are settled within Vitr review without per-effect owner participation; the separate explicit public API-version request requirement remains.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The release-tool change is confined to its docstring. Receipt admission and executable release behavior remain unchanged, and private Vault material remains untracked and excluded from packages.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The focused regression fails against the pre-fix instructions and passes against the corrected instructions, checking substantive scrutiny requirements and removal of superseded active wording.",
+      "id": "A4"
+    }
+  ],
+  "base": "e57faf9556dc7f172f3073bbc946a3d657119585",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/review-deployment-approval.md",
+    "tools/vitr-reviewer.md",
+    "vitr.toml"
+  ],
+  "scope": [
+    "AGENTS.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    "tools/vitr-reviewer.md",
+    "tools/release.py",
+    "tests/vitr-removal.test.mjs",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/docs/review-deployment-approval.md"
+  ],
+  "seal": "8841b9ac32841b763a304223bc7b88c6cabf802f408c80e1b7b7e22b61c71085",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-05T23:07:10Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Assert enforcement-path tracing, targeted negative and boundary coverage, missing-test findings, technical approval conditions, mirrored guidance, preserved API-version rules and package isolation. Record fail-before/pass-after evidence. The attempted review-environment run stopped at spawnSync git EPERM, so it supplies no passing evidence.",
+      "target": "tests/vitr-removal.test.mjs"
+    }
+  ],
+  "title": "Restore protected-effect scrutiny as explicit review behavior",
+  "verdict": "APPROVED"
+}

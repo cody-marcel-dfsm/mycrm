@@ -80,14 +80,13 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
   and completed reviews finish without human deployment permission. They reject
   technical defects and unrequested public API versions. Authentication labels,
   filenames and ordinary compatible corrections create no human gate.
-- Vitr settles concrete credential-trust, permission-authority, tenant-isolation or
-  incompatible-public-contract effects by technical review alone, with no owner
-  gate, and seals only a specification it will approve. Owner
-  direction, Cody, 2026-12-05: "Specs should not stop the release specs are given at
-  proposal time and the oracle should give a spec it will approved. Unapproved specs
-  are a huge defect", and "I should not be required to participate in specs. That's
-  incorrect. And you should not be blocking on such a thing." The release reads no
-  specification and asks Cody for no per-specification act.
+- Vitr reviews concrete credential-trust, permission-authority, tenant-isolation and
+  incompatible-public-contract effects with heightened scrutiny, because these areas
+  carry the most regressions: it traces every enforcement path the change reaches,
+  requires tests aimed at that risk and approves once that coverage passes and
+  enforcement holds. Owner direction, Cody, 2026-12-05: "the review should have special tests and give it scrutiny when reviewing it ... This is behavior." Vitr gives a
+  specification it will approve ("Specs should not stop the release specs are given
+  at proposal time"), and the release proceeds on the approved receipt.
 - Ordinary agents run the `tools/vitr` commands and consume their results; the
   reviewer runs in its own process under `tools/vitr-reviewer.md`. A code change is
   complete when `tools/vitr review` returns `APPROVED` for the committed candidate.
@@ -157,11 +156,8 @@ instructions directly.
 - The owner-approved family authentication topology uses one BOS-managed
   connection for every accessible MCP. My CRM's MCP delegates authentication
   to the BOS plugin and declares no separate login, OAuth binding, token, or
-  credential lifecycle. Protected effects carry no owner gate (owner direction,
-  Cody, 2026-12-05: "Remove the gate. It should not be there. Put a comment in
-  stopping future such gates"): Vitr reviews them technically, the release reads
-  no specification, and no review, specification or release step ever adds an
-  owner request, citation, approval or instruction requirement for them.
+  credential lifecycle. Changes in these areas receive Vitr's heightened scrutiny
+  for protected effects.
 - Projects-level coordination access creates no sibling source, filesystem,
   build, package, runtime, database, or release dependency.
 

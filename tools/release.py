@@ -14,10 +14,9 @@ publish   once the newest ci.yml push run for that commit on that release branch
           with a lease on the prepared baseline and read back.
 ci-base   the commit a CI run's range starts from, from the GitHub event (used by ci.yml).
 
-The release reads no specification. Protected effects carry no owner gate (owner direction, Cody,
-2026-12-05: "Remove the gate. It should not be there."); never add an owner request,
-approval or instruction check here. Vitr seals only a specification it will approve; the
-release needs only the approved receipt for the candidate's code.
+The release reads no specification. Vitr reviews protected effects with heightened
+scrutiny at proposal and review and seals only a specification it will approve; the
+release proceeds on the approved receipt for the candidate's code.
 """
 
 from __future__ import annotations
