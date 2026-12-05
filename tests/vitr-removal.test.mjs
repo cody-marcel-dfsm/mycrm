@@ -112,6 +112,12 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   const flat = text => text.replace(/\s+/g, " ");
   assert.match(flat(agents), /heightened scrutiny/);
   assert.match(flat(implementation), /tests aimed at its risk/);
+  for (const rule of [/Trace every enforcement path the change reaches/, /tenant scoping of queries and caches/,
+    /denied and negative cases, cross-tenant access attempts, permission boundaries, credential lifecycle and compatibility for existing callers/,
+    /Name the missing tests as findings/, /Approve once that coverage passes and enforcement holds/,
+    /weakened enforcement path is a high-risk finding/, /settle these changes within your own review/]) {
+    assert.match(flat(reviewer), rule, String(rule));
+  }
   for (const path of ["AGENTS.md", "CLAUDE.md", "README.md", "tools/vitr-reviewer.md", "tools/release.py",
     ...tracked.filter(name => /^(?:\.agents|\.claude)\/skills\//.test(name))]) {
     assert.doesNotMatch(flat(await read(path)), /proposal cites|owner's direct request|direct request covering|owner gate/i, path);
