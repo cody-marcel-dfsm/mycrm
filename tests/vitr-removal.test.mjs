@@ -115,7 +115,8 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   for (const rule of [/Trace every enforcement path the change reaches/, /tenant scoping of queries and caches/,
     /denied and negative cases, cross-tenant access attempts, permission boundaries, credential lifecycle and compatibility for existing callers/,
     /Name the missing tests as findings/, /Approve once that coverage passes and enforcement holds/,
-    /weakened enforcement path is a high-risk finding/, /settle these changes within your own review/]) {
+    /weakened enforcement path is a high-risk finding/, /settle these changes within your own review/,
+    /A change to credential trust, permission authority, tenant isolation or an incompatible public contract\. These areas carry the most regressions/]) {
     assert.match(flat(reviewer), rule, String(rule));
   }
   for (const path of ["AGENTS.md", "CLAUDE.md", "README.md", "tools/vitr-reviewer.md", "tools/release.py",
