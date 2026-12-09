@@ -36,6 +36,7 @@
     "release:status": "python3 tools/release.py status",
     "release:prepare": "python3 tools/release.py prepare",
     "release:publish": "python3 tools/release.py publish",
+    "ship": "python3 tools/ship.py",
     "vitr": "tools/vitr"
   },
   "engines": {

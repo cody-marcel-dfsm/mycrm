@@ -1,6 +1,6 @@
 ---
 name: my-crm-implementation
-description: Implement a My CRM change on canonical main through sync-in, a Vitr proposal that writes a sealed specification, implementation within its scope, the specification's tests, Vitr's completed review and the release tool.
+description: Implement a My CRM change on canonical main through sync-in, a Vitr proposal that writes a sealed specification, implementation within its scope, the specification's tests, Vitr's completed review and shipment to the build, which releases it.
 ---
 
 # My CRM implementation
@@ -78,20 +78,23 @@ tools/vitr review specs/<spec>.json
 Repair every finding, commit, test and review again until `APPROVED` with no open
 high-risk findings. An approved review writes a receipt bound to the candidate's code.
 
-## 6. Re-sync and release
+## 6. Re-sync and ship
 
 ```sh
 git fetch origin main
 git merge-base --is-ancestor origin/main HEAD
-npm run release:prepare -- --candidate "$(git rev-parse HEAD)"
-npm run release:publish -- --candidate "$(git rev-parse HEAD)"
+npm run ship
 ```
 
 When `origin/main` moved, integrate it, rerun the affected tests and review the
 integrated candidate; any commit that changes code after an approval needs its own
-test and review, since the receipt binds the candidate's code. `release:prepare`
-checks the receipt, runs the product checks and pushes the exact candidate to
-`release/<version>`; `release:publish` waits for that branch's successful `ci.yml` run
-and fast-forwards main with a lease. Publication
-uses the SSH push URL and needs no `gh` login. If a step needs something you cannot
-do, stop at the last verified step and state exactly what is needed.
+test and review, since the receipt binds the candidate's code. `npm run ship` submits
+canonical main's committed HEAD to My CRM's build and waits for it: the build runs
+every category, then `release:prepare` (the receipt, product checks and the exact
+`release/<version>` branch) and `release:publish` (that branch's `ci.yml` run, then a
+leased fast-forward of main) on its code line, and only `SUCCESS` exits zero. The
+receipt stays in this checkout's `.vitr/receipts/`; it is not uploaded. After an
+observation timeout or a lost response, run `npm run ship -- --resume <ticket>` with
+the ticket path it printed; it never submits the same change twice. If a step needs
+something you cannot do, stop at the last verified step and state exactly what is
+needed.

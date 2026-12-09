@@ -1,0 +1,134 @@
+{
+  "acceptance": [
+    {
+      "criterion": "npm run ship invokes the stdlib Python submission client. A new submission requires clean canonical main, fetches origin/main, and refuses a candidate that does not contain the fetched baseline. Submission preserves authored files, main, and recorded history.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The client reads the existing external build-client configuration, requires HTTPS, verifies the configured certificate SHA-256 before sending the bearer token on every connection, and follows no redirects. Credentials never enter tickets, uploaded metadata, bundles, or printed output.",
+      "id": "A2"
+    },
+    {
+      "criterion": "GET /v1/info must advertise host-owned-deterministic-source-v1 admission and build purpose. The client selects an enrolled project by its allowed_source_urls matching origin and refuses an unenrolled or ambiguous destination.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Before any upload, the client durably writes a private ticket containing the specified identity, endpoint, candidate commit and tree, project, admission, purpose, null implementation_proposal, request digest, and exact request text. Request bytes follow the stated Build-Context framing and size limit. The upload consists of one JSON metadata line followed by a Git bundle advertising refs/heads/candidate at the ticket's commit, using the stated host-base exclusion when available.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Resume queries the existing ticket first and never creates a new identity for an uncertain upload. Only a status 404 permits re-upload under that same identity with identical request inputs and candidate. Lost responses, 503 responses, classification conflicts, and different-input refusals preserve the ticket and never produce a false success or blind duplicate submission.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Status observations remain bound to the ticket's id, commit, tree, and request SHA-256. QUEUED, PENDING, RUNNING, and ADMITTING continue observation at the configured interval, defaulting to 15 seconds. SUCCESS alone exits zero; terminal failure, invalid or mismatched results, and expiry exit nonzero. A bounded observation deadline defaults to 1800 seconds and is distinct from the host's original SLA clock; resume resets only the observation deadline.",
+      "id": "A6"
+    },
+    {
+      "criterion": "AGENTS.md, both implementation and shipment skills and their identical Claude mirrors, the Claude shipment command, and the design's Publication boundary describe implementation-side versioning, tests and Vitr review followed by npm run ship and ticket resume. Host publication runs the existing release:prepare and release:publish after category validation. The documentation states that receipt and approving-run evidence remain in the implementation code-line checkout, are not uploaded, and missing evidence fails through the existing release check. Builds run no model review.",
+      "id": "A7"
+    },
+    {
+      "criterion": "The existing release receipt, version, product checks, release-branch CI, destination binding, lease, and remote read-back requirements remain effective. Submission tooling and private tickets remain outside generated product packages. Product authentication delegation and public API versions remain unchanged; generated clients retain parity and consistent release versions.",
+      "id": "A8"
+    },
+    {
+      "criterion": "The focused regression demonstrates that the previous workflow has no build-submission command and that the corrected workflow submits the reviewed candidate. Local TLS and synthetic Git fixtures exercise submission, uncertain-upload recovery, refusal, and observation behavior without real identities, production credentials, or external business effects.",
+      "id": "A9"
+    }
+  ],
+  "base": "25543f98378cde584c3744990e9645e3e226176d",
+  "change_class": "deep_bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "authentication",
+    "protected_effects": [
+      "credential-trust"
+    ]
+  },
+  "data_types": [
+    "Private build submission ticket with immutable candidate and request identity",
+    "Build service information response",
+    "Build submission metadata and Git bundle envelope",
+    "Build status response"
+  ],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/design/project-build-integration.md"
+  ],
+  "scope": [
+    "tools/ship.py",
+    "package.json",
+    "package-lock.json",
+    "AGENTS.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/ship-it/SKILL.md",
+    ".claude/commands/ship-it.md",
+    "Vault/docs/design/project-build-integration.md",
+    "tests/ship.test.mjs",
+    "plugins/my-crm/**/plugin.json",
+    "plugins/my-crm/.bos-product.json",
+    "clients/**"
+  ],
+  "seal": "89012b7b8c7e82d1c7e8fdeb81f4544c271696e3d0e084e8c8fb75874a68b452",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-09T23:07:41Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7",
+        "A9"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Use temporary synthetic Git repositories and a local TLS server with a throwaway certificate. Verify fail-before/pass-after command and workflow routing; dirty, non-main and diverged rejection; enrollment and admission validation; pin failure and redirect rejection without token disclosure; ticket persistence before upload; request framing and digest; bundle candidate identity; accepted uploads and lost POST responses; GET-first resume and 404-only identical replay; 400, 409 and 503 handling; mismatched result rejection; every progress state; terminal success, failure and bounded timeout. Check workflow order and mirrored skill equality.",
+      "target": "tests/ship.test.mjs"
+    },
+    {
+      "covers": [
+        "A8"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Retain behavioral coverage of release admission, receipt and approving-run matching, versions, product checks, exact release refs, CI, destination binding, leased publication and read-back.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A8"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify generated release isolation continues to exclude maintainer tools and private material.",
+      "target": "tests/release-tooling.test.mjs"
+    },
+    {
+      "covers": [
+        "A8"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Verify regenerated clients preserve canonical package parity and BOS-only product authentication delegation.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Submit reviewed My CRM candidates to the build host for validation and release",
+  "verdict": "APPROVED"
+}

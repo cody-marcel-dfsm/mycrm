@@ -28,8 +28,11 @@ Every change follows one flow on canonical `main`:
    every test passed, so failing, cancelled, skipped, TODO and empty runs fail.
 5. Run `tools/vitr review <spec>`. Repair every finding, commit, and review again until
    `APPROVED`; an approved review writes a receipt bound to the candidate's code.
-6. Release with `npm run release:prepare -- --candidate <sha>` and
-   `npm run release:publish -- --candidate <sha>` (see Review and release process).
+6. Ship with `npm run ship`: it submits canonical main's committed HEAD to My CRM's
+   build on the build host and waits for its result. The build runs every category,
+   then `release:prepare` and `release:publish` on its code line (see Review and
+   release process). After an observation timeout or lost response, resume with
+   `npm run ship -- --resume <ticket>`.
 
 Genuine documentation-only changes, which change no `[code]` path in `vitr.toml`,
 need no specification. Non-code changes never affect a review, its receipt or the
@@ -89,6 +92,17 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
 - Vitr, its runner, its configuration, specifications and the release tool are
   repository-maintainer workflows. The My CRM release and client packages never
   distribute them.
+- `npm run ship` (`tools/ship.py`) is how an implementation releases. On clean
+  canonical `main` whose HEAD contains the fetched `origin/main`, it submits HEAD to
+  the build service with the machine's build client configuration
+  (`~/.config/bos-build/client.json`), writing a private ticket before the upload, and
+  observes the build until it ends; only `SUCCESS` exits zero. `npm run ship --
+  --resume <ticket>` reads the ticket's status first and re-sends the identical request
+  under the same id only when the host never recorded it. The build runs every
+  category, then the release tool below on its code line, reports any failed check,
+  and owns the SLA clock from its original admission. The approved receipt the release
+  checks stays in the code line's `.vitr/receipts/`, written there by the
+  implementation's own review; it is not uploaded, and the build runs no model review.
 - `npm run release:prepare -- --candidate <sha>` (`tools/release.py prepare`)
   requires clean canonical `main` at the candidate and a fast-forward of the fetched
   `origin/main`; a release version greater than published main's, carried by
