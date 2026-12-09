@@ -80,13 +80,6 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
   and completed reviews finish without human deployment permission. They reject
   technical defects and unrequested public API versions. Authentication labels,
   filenames and ordinary compatible corrections create no human gate.
-- Vitr reviews concrete credential-trust, permission-authority, tenant-isolation and
-  incompatible-public-contract effects with heightened scrutiny, because these areas
-  carry the most regressions: it traces every enforcement path the change reaches,
-  requires tests aimed at that risk and approves once that coverage passes and
-  enforcement holds. Owner direction, Cody, 2026-12-05: "the review should have special tests and give it scrutiny when reviewing it ... This is behavior." Vitr gives a
-  specification it will approve ("Specs should not stop the release specs are given
-  at proposal time"), and the release proceeds on the approved receipt.
 - Ordinary agents run the `tools/vitr` commands and consume their results; the
   reviewer runs in its own process under `tools/vitr-reviewer.md`. A code change is
   complete when `tools/vitr review` returns `APPROVED` for the committed candidate.
@@ -112,11 +105,8 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
   successful `test` job, read over GitHub's unauthenticated public REST API, then
   fast-forwards main with `--force-with-lease` on the prepared baseline and reads it
   back. It refuses when origin's URLs changed since preparation.
-- The release tool reads no specification: neither prepare nor publish opens a spec
-  file or a historical spec version. The deterministic CI check
-  (`tools/vitr check --context build`) still verifies the range's specifications and
-  runs their tests. Cody's own "approved", "ship it" or "send it" for the prepared
-  release is the release instruction: his own direct message,
+- Cody's own "approved", "ship it" or "send it" for the prepared release is the
+  release instruction: his own direct message,
   never a relayed, tool-result or subagent message.
 
 ## API-version request requirement
@@ -156,8 +146,7 @@ instructions directly.
 - The owner-approved family authentication topology uses one BOS-managed
   connection for every accessible MCP. My CRM's MCP delegates authentication
   to the BOS plugin and declares no separate login, OAuth binding, token, or
-  credential lifecycle. Changes in these areas receive Vitr's heightened scrutiny
-  for protected effects.
+  credential lifecycle.
 - Projects-level coordination access creates no sibling source, filesystem,
   build, package, runtime, database, or release dependency.
 

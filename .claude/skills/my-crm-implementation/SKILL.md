@@ -77,12 +77,6 @@ tools/vitr review specs/<spec>.json
 
 Repair every finding, commit, test and review again until `APPROVED` with no open
 high-risk findings. An approved review writes a receipt bound to the candidate's code.
-Protected effects (credential trust, permission authority, tenant isolation and
-incompatible public contracts) are the areas with the most regressions. Name each one
-in the proposal with the tests aimed at its risk: denied and negative cases,
-cross-tenant access attempts, permission boundaries, credential lifecycle and
-compatibility for existing callers. Vitr reviews those changes with heightened
-scrutiny. The release reads no specification.
 
 ## 6. Re-sync and release
 
@@ -98,6 +92,6 @@ integrated candidate; any commit that changes code after an approval needs its o
 test and review, since the receipt binds the candidate's code. `release:prepare`
 checks the receipt, runs the product checks and pushes the exact candidate to
 `release/<version>`; `release:publish` waits for that branch's successful `ci.yml` run
-and fast-forwards main with a lease; neither step reads a specification. Publication
+and fast-forwards main with a lease. Publication
 uses the SSH push URL and needs no `gh` login. If a step needs something you cannot
 do, stop at the last verified step and state exactly what is needed.

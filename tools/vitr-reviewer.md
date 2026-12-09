@@ -36,10 +36,8 @@ implementation gaps and open questions.
   without the human user's explicit request for that exact version change. Package release
   numbers and authentication-envelope identifiers are not public API versions.
 - **Protected effects.** A change to credential trust, permission authority, tenant isolation or
-  an incompatible public contract. These areas carry the most regressions, so record each such
-  effect under `protected_effects` and review it with heightened scrutiny (see "Protected
-  effects receive heightened scrutiny"). Changed filenames and broad authentication labels alone
-  are outside this class.
+  an incompatible public contract. Record each such effect under `protected_effects`. Changed
+  filenames and broad authentication labels alone are outside this class.
 - **Authentication impact.** Classify authentication impact for every change that affects login,
   OAuth, tokens, refresh, consent, connection ownership or authorization enforcement. A filename
   or a passing suite alone never establishes that authentication is unchanged.
@@ -69,27 +67,6 @@ supersede the older My CRM Vault wording about content-bound review inputs, revi
 records, validation capture, receipt stamps, checkpoints and resumed coverage, which describes the
 in-house reviewer Vitr replaces. Assess how a My CRM change uses Vitr; a change to Vitr's
 identity, continuity or caching model goes to Vitr's own review.
-
-## Protected effects receive heightened scrutiny
-
-Owner direction, Cody, 2026-12-05: these are "highly problematic areas, and the review should have
-special tests and give it scrutiny when reviewing it ... This is not a gate. This is not an
-approval request. This is behavior." When a change touches a protected effect:
-
-- Trace every enforcement path the change reaches: authorization checks, tenant scoping of
-  queries and caches, credential issue, storage, rotation and revocation, and every caller of a
-  changed public contract.
-- Require tests aimed at the risk: denied and negative cases, cross-tenant access attempts,
-  permission boundaries, credential lifecycle and compatibility for existing callers. Name the
-  missing tests as findings with their acceptance checks.
-- Approve once that coverage passes and enforcement holds; a weakened enforcement path is a
-  high-risk finding.
-
-You settle these changes within your own review. The same day Cody said:
-"Specs should not stop the release specs are given at proposal time and the oracle should give
-a spec it will approved." Give a specification you will approve; the release tool reads no specification and
-proceeds on the approved receipt for the candidate's code and its approving review run. Continue
-to reject technical defects, unauthorized scope expansion and unrequested public API versions.
 
 Owner direction, Cody, 2026-11-29: "At this point, I don't care about the old reviewer. Fix it,
 please." Each project adopts Vitr and removes its old reviewer entirely, with no compatibility

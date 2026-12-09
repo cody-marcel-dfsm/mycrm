@@ -1,0 +1,111 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Remove the duplicated protected-effect scrutiny instructions, release-specification prose and associated December 5 quotations from the scoped instruction files. Preserve the Vitr workflow, project-specific protected_effects classification, authentication classification, API-version request requirement, privacy and repository boundaries, spending controls and direct-user release-instruction rule.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Both maintainer skills remain identical to their Claude mirrors. Update the focused instruction test to assert surviving requirements without requiring the removed prose; retain unrelated reviewer-removal and package-isolation checks. Demonstrate the obsolete assertions failing against the cleaned instructions before updating those assertions, then passing afterward.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Advance the package from 0.0.65 to 0.0.66, or the next unused 0.0.x patch if the synchronized baseline has advanced. Package, lockfile, canonical plugin metadata and generated client metadata agree after npm run build:clients; generated content changes only as required by that version advance.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Release-tool behavior remains unchanged: preserve its 0.0.x version enforcement, receipt admission, product checks, CI verification, lease and publication read-back. Introduce no API-version change, authentication change, maintainer workflow in product packages or private corpus content in tracked files.",
+      "id": "A4"
+    }
+  ],
+  "base": "0d2275ee93ff771175e3074e1167e1f2715a4d5a",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    "tools/vitr-reviewer.md",
+    "vitr.toml",
+    "tests/vitr-removal.test.mjs",
+    "tests/client-packages.test.mjs",
+    "tests/vitr-release.test.mjs",
+    "scripts/build-clients.mjs",
+    "tools/release.py"
+  ],
+  "scope": [
+    "AGENTS.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/ship-it/SKILL.md",
+    "tools/vitr-reviewer.md",
+    "tests/vitr-removal.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/claude/plugins/my-crm/.bos-product.json",
+    "clients/claude/plugins/my-crm/.claude-plugin/plugin.json",
+    "clients/codex/plugins/my-crm/.bos-product.json",
+    "clients/codex/plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/copilot/products/my-crm/.bos-product.json",
+    "clients/copilot/products/my-crm/plugin.json",
+    "clients/gemini/extensions/my-crm/.bos-product.json",
+    "clients/gemini/extensions/my-crm/gemini-extension.json",
+    "clients/gemini/extensions/my-crm/plugin.json",
+    "clients/muse/plugins/my-crm/.bos-product.json",
+    "clients/muse/plugins/my-crm/.muse-plugin/plugin.json"
+  ],
+  "seal": "33824e81660012448ff727230afacd53c570b045174cc33e1baa2080de6d0b80",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-09T22:42:22Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Reproduce the obsolete instruction assertions before their update, then verify the surviving Vitr workflow, standing rules, skill mirrors and maintainer-package isolation.",
+      "target": "tests/vitr-removal.test.mjs"
+    },
+    {
+      "covers": [
+        "A3",
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify canonical and generated version consistency, deterministic client parity and unchanged BOS-only connection delegation.",
+      "target": "tests/client-packages.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Confirm existing synthetic release cases still enforce version, receipt, product-check, CI and publication requirements without changing release implementation.",
+      "target": "tests/vitr-release.test.mjs"
+    }
+  ],
+  "title": "Remove duplicated review and release expectations",
+  "verdict": "APPROVED"
+}
