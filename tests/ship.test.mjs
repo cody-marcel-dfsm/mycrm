@@ -59,10 +59,18 @@ async function buildHost(t, answers) {
       const body = Buffer.concat(chunks);
       const entry = { method: request.method, path: request.url, authorization: request.headers.authorization, body };
       requests.push(entry);
-      const [status, value, delay = 0] = answers(entry, requests);
+      // An answer is [status, value, delay ms, trickle ms per byte]; a value { raw } is sent as written.
+      const [status, value, delay = 0, trickle = 0] = answers(entry, requests);
+      const text = Buffer.from(value?.raw ?? JSON.stringify(value));
       setTimeout(() => {
-        response.writeHead(status, { "content-type": "application/json", ...(status === 302 ? { location: "https://example.invalid/" } : {}) });
-        response.end(JSON.stringify(value));
+        response.writeHead(status, { "content-type": "application/json", "content-length": text.length,
+          ...(status === 302 ? { location: "https://example.invalid/" } : {}) });
+        if (!trickle) return response.end(text);
+        let at = 0;
+        const timer = setInterval(() => {
+          if (response.destroyed || at >= text.length) { clearInterval(timer); return response.end(); }
+          response.write(text.subarray(at, ++at));
+        }, trickle);
       }, delay);
     });
   });
@@ -331,6 +339,15 @@ test("a malformed token is refused without echoing it, and a host that echoes th
       return entry.method === "POST" ? [200, { status: "QUEUED" }]
         : [200, { ...posted, request: undefined, status: "FAILURE", reason: `echo ${TOKEN}` }];
     },
+    // The token spelled with a JSON escape for each hyphen still decodes to the token.
+    (entry, requests) => {
+      if (entry.path === "/v1/info") return [200, info(r.origin)];
+      if (entry.method === "POST") return [200, { status: "QUEUED" }];
+      const posted = upload(requests.find(item => item.method === "POST")).metadata;
+      const raw = JSON.stringify({ ...posted, request: undefined, status: "FAILURE", reason: "ESCAPED" })
+        .replace("ESCAPED", TOKEN.replaceAll("-", "\\u002d"));
+      return [200, { raw }];
+    },
   ]) {
     const echo = await buildHost(t, answer);
     const result = await ship(r, echo);
@@ -354,6 +371,17 @@ test("the observation deadline bounds a slow status read, and a late SUCCESS is 
   assert.equal(result.code, 1);
   assert.match(result.stderr, /after 0.5 s; the ticket is kept: resume/);
   assert.ok(Date.now() - started < 1400, "the read gave up at the deadline");
+  // A body that keeps arriving, one byte at a time, is still cut off at the deadline.
+  const trickling = await buildHost(t, entry => {
+    if (entry.path === "/v1/info") return [200, info(r.origin)];
+    if (entry.method === "POST") { ticket = upload(entry).metadata; return [200, { status: "QUEUED" }]; }
+    return [200, { ...ticket, request: undefined, status: "SUCCESS" }, 0, 20];
+  });
+  const trickleStart = Date.now();
+  const trickled = await ship(r, trickling, ["--deadline", "0.5"]);
+  assert.equal(trickled.code, 1);
+  assert.match(trickled.stderr, /after 0.5 s; the ticket is kept: resume/);
+  assert.ok(Date.now() - trickleStart < 2500, "the trickling read ended at the deadline");
   for (const value of ["0", "-1", "inf", "nan"]) {
     const refused = await ship(r, h, ["--deadline", value]);
     assert.equal(refused.code, 2);

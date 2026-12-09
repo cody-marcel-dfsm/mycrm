@@ -32,6 +32,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 import uuid
@@ -74,17 +75,42 @@ class Client:
             raise ShipError("The build endpoint must be an HTTPS origin")
         self.config, self.url = config, url
 
-    def redact(self, text: str) -> str:
-        """Text from the host, with the token removed should the host ever echo it."""
-        return text.replace(self.config["token"], "[token]")
+    def redact(self, value):
+        """A decoded host value with the token removed wherever the host repeats it.
 
-    def request(self, path: str, body=None, headers=None, timeout: float = 600.0) -> dict:
+        It runs after decoding, so no escape in the host's encoding can carry the token past it.
+        """
+        token = self.config["token"]
+        if isinstance(value, str):
+            return value.replace(token, "[token]")
+        if isinstance(value, list):
+            return [self.redact(item) for item in value]
+        if isinstance(value, dict):
+            return {self.redact(key): self.redact(item) for key, item in value.items()}
+        return value
+
+    def request(self, path: str, body=None, headers=None, deadline: float | None = None) -> dict:
+        """One authenticated exchange, ended outright at the absolute monotonic deadline when one is given."""
+        remaining = 600.0 if deadline is None else min(600.0, deadline - time.monotonic())
+        if remaining <= 0:
+            raise ShipError("Build service request deadline passed before it started")
         # The pinned certificate is checked BEFORE the bearer token is sent, on every connection.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         connection = http.client.HTTPSConnection(self.url.hostname, self.url.port or 443, context=context,
-                                                 timeout=max(timeout, 0.001))
+                                                 timeout=remaining)
+        # A socket timeout only bounds silence; the watchdog ends the whole exchange at the deadline,
+        # however steadily the host keeps sending.
+        def cut():
+            try:
+                if connection.sock:
+                    connection.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # Already closed: the exchange is over either way.
+        watchdog = threading.Timer(remaining, cut)
+        watchdog.daemon = True
+        watchdog.start()
         try:
             connection.connect()
             actual = hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest()
@@ -98,14 +124,20 @@ class Client:
             # Only the error's type is reported: its text can carry request headers.
             raise ShipError(f"Build service unreachable: {type(error).__name__}") from None
         finally:
+            watchdog.cancel()
             connection.close()
         if len(data) > MAX_RESPONSE:
             raise ShipError("Build service response too large")
         # No redirect is followed: any non-200 answer is reported as it is.
         if response.status != 200:
-            raise HTTPStatus(response.status, self.redact(data.decode(errors="replace")))
+            text = data.decode(errors="replace")
+            try:
+                text = json.dumps(self.redact(json.loads(text)))
+            except ValueError:
+                text = self.redact(text)
+            raise HTTPStatus(response.status, text)
         try:
-            return json.loads(self.redact(data.decode("utf-8")))
+            return self.redact(json.loads(data.decode("utf-8")))
         except ValueError:
             raise ShipError("Build service returned a response that is not JSON") from None
 
@@ -179,7 +211,7 @@ def write_ticket(path: Path, ticket: dict) -> None:
         sync_directory(directory)
 
 
-def upload(client: Client, repo: Path, ticket: dict, base: str) -> dict:
+def upload(client: Client, repo: Path, ticket: dict, base: str, deadline: float | None = None) -> dict:
     """POST the ticket's metadata line and a bundle of refs/heads/candidate at its commit."""
     with tempfile.TemporaryDirectory(prefix="mycrm-ship-") as folder:
         export = Path(folder) / "export.git"
@@ -203,7 +235,7 @@ def upload(client: Client, repo: Path, ticket: dict, base: str) -> dict:
         with payload.open("rb") as body:
             return client.request("/v1/builds/" + ticket["id"], body,
                                   {"Content-Length": str(payload.stat().st_size),
-                                   "Content-Type": "application/octet-stream"})
+                                   "Content-Type": "application/octet-stream"}, deadline=deadline)
 
 
 def bound(result: dict, ticket: dict) -> dict:
@@ -230,7 +262,7 @@ class Observation:
         if remaining <= 0:
             raise self.expired(last)
         try:
-            result = self.client.request("/v1/builds/" + self.ticket["id"], timeout=remaining)
+            result = self.client.request("/v1/builds/" + self.ticket["id"], deadline=self.deadline)
         except ShipError:
             if time.monotonic() >= self.deadline:
                 raise self.expired(last) from None  # The read ran out with the deadline.
@@ -293,10 +325,16 @@ def resume(repo: Path, client: Client, path: Path, deadline: float, interval: fl
     except HTTPStatus as error:
         if error.status != 404:
             raise
-    # The host never recorded the upload: re-send the identical request under the same id.
-    info = client.request("/v1/info")
-    _name, line = project(info, git(repo, "remote", "get-url", "origin"))
-    upload(client, repo, ticket, line.get("base", ""))
+    # The host never recorded the upload: re-send the identical request under the same id, inside
+    # the same observation deadline.
+    try:
+        info = client.request("/v1/info", deadline=watch.deadline)
+        _name, line = project(info, git(repo, "remote", "get-url", "origin"))
+        upload(client, repo, ticket, line.get("base", ""), deadline=watch.deadline)
+    except ShipError:
+        if time.monotonic() >= watch.deadline:
+            raise watch.expired("not recorded") from None
+        raise
     return observe(watch, interval, out)
 
 
