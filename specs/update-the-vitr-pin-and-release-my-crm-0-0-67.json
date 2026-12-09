@@ -1,0 +1,122 @@
+{
+  "acceptance": [
+    {
+      "criterion": "The wrapper installs Vitr commit b722edfbd8ad5b1baf0c91e89725737f09146d37 with the node-complete runner; matching installations are reused and installation failures remain unsuccessful.",
+      "id": "A1"
+    },
+    {
+      "criterion": "My CRM's configuration loads under the new pin with no required specification fields declared. Synthetic fixtures remain valid, and focused integration assertions demonstrate the newly consumed finding-kind and optional-field behavior, including an actual fail-before/pass-after reproduction.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The runner continues to accept only nonempty, completely passing test runs and rejects failed, cancelled, skipped, TODO, empty and malformed runs.",
+      "id": "A3"
+    },
+    {
+      "criterion": "CI retains deterministic Vitr validation and product checks; release preparation and publication retain candidate-bound receipt verification, version consistency, CI verification, leased publication and read-back.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Package and lockfile versions, canonical plugin manifests and generated client manifests consistently carry 0.0.67. Clients are regenerated with npm run build:clients; their product content changes only as required by that version update, and maintainer tooling remains excluded from distributed packages.",
+      "id": "A5"
+    }
+  ],
+  "base": "25543f98378cde584c3744990e9645e3e226176d",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The proposal identifies the governing documents and sections supporting the pin update, focused regression selection and release-version sequencing."
+      ],
+      "affected_paths": [],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "The Problem, Cause and Recommended change sections name implementation paths and test targets but cite no governing document or section.",
+      "required_behavior": "Add references to the applicable AGENTS.md review, test-selection and release sections and tools/vitr-reviewer.md's reviewer-ownership section.",
+      "risk": "low",
+      "state": "open",
+      "summary": "The proposal omits governing-design citations."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "tools/vitr-reviewer.md",
+    "vitr.toml"
+  ],
+  "scope": [
+    "tools/vitr.pin",
+    "tools/vitr-node-runner/",
+    "tests/vitr-integration.test.mjs",
+    "tests/vitr-node-runner.test.mjs",
+    "tests/vitr-ci.test.mjs",
+    "tests/vitr-release.test.mjs",
+    "tests/helpers/vitr-fixture.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/"
+  ],
+  "seal": "666cc7406b0194230729f510555aae4721b77bddfdfd92a877a340dec99fddf3",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-09T23:02:56Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A5"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the exact installed commit, wrapper behavior, configuration compatibility, synthetic integration behavior and actual repository version consistency; include focused regression assertions for the upgrade.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A3"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Exercise real nested Node test runs and malformed summaries to preserve complete-pass semantics.",
+      "target": "tests/vitr-node-runner.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify deterministic CI steps, retained product checks and fail-closed range selection.",
+      "target": "tests/vitr-ci.test.mjs"
+    },
+    {
+      "covers": [
+        "A4",
+        "A5"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Exercise release admission and publication against synthetic repositories with the upgraded Vitr, preserving receipt, version, CI, lease and destination checks.",
+      "target": "tests/vitr-release.test.mjs"
+    }
+  ],
+  "title": "Update the Vitr pin and release My CRM 0.0.67",
+  "verdict": "APPROVED"
+}
