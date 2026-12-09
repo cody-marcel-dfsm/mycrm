@@ -1,0 +1,98 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Both implementation skills, tools/vitr-reviewer.md and tests/vitr-removal.test.mjs match their content at 299993a exactly. The specification introduced by 482c72c is absent. Preserve the forward revert commit and recorded Git history.",
+      "id": "A1"
+    },
+    {
+      "criterion": "A separate focused regression verifies the restored file contents and removed specification without modifying the restored test file. Demonstrate that its restoration assertions fail against 482c72c and pass against the reverted candidate, without changing the checkout or rewriting history.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Package and lockfile versions, canonical plugin manifests and generated client release metadata consistently identify 0.0.65. Regenerate clients using npm run build:clients; generated changes are limited to corresponding release metadata.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The restored Vitr workflow, protected-effect scrutiny, mirrored skills and maintainer-package isolation remain valid. Existing privacy, boundary, contract and client checks and the complete npm test suite pass.",
+      "id": "A4"
+    }
+  ],
+  "base": "24bee1c3a91e9ab042ce8e413ededba8e034f3e1",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/design/supported-client-packaging.md",
+    "tools/vitr-reviewer.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    "tests/vitr-removal.test.mjs",
+    "tests/client-packages.test.mjs",
+    "scripts/build-clients.mjs",
+    "vitr.toml"
+  ],
+  "scope": [
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    "tools/vitr-reviewer.md",
+    "tests/vitr-removal.test.mjs",
+    "tests/revert-design-first.test.mjs",
+    "specs/require-design-first-proposals-and-explicit-organization-sco.json",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/"
+  ],
+  "seal": "03723f5b290c84109e12ec5025ef43915933b0d9402f40faad8ce8bb5ba7f53c",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-09T22:26:27Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Compare the four restored files with their historical baseline and assert the removed specification is absent. Exercise the same restoration assertions against historical 482c72c content to establish the negative reproduction without switching checkouts.",
+      "target": "tests/revert-design-first.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify the restored workflow, standing review rules, mirror parity and exclusion of maintainer tooling from packages. The mandatory npm test command additionally runs all existing product checks and tests.",
+      "target": "tests/vitr-removal.test.mjs"
+    },
+    {
+      "covers": [
+        "A3",
+        "A4"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify canonical and generated version consistency, generated package parity, BOS delegation and rejection of package drift.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Revert the 0.0.64 instruction changes and release 0.0.65",
+  "verdict": "APPROVED"
+}
