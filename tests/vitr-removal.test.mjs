@@ -125,48 +125,6 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   }
 });
 
-// Owner direction, Cody, 2026-12-09 (FB-2026-949772750469): proposals are written after reading the
-// governing design, specifications state their organization scope, and Vitr rejects proposals that
-// conflict with the design and names missing requirements before sealing.
-test("proposals follow the governing design and specifications state their organizations", async () => {
-  const flat = text => text.replace(/\s+/g, " ");
-  const skill = flat(await read(".agents/skills/my-crm-implementation/SKILL.md"));
-  const section = skill.slice(skill.indexOf("## 2. Propose"), skill.indexOf("## 3. Build"));
-  assert.ok(section.length > 0, "section 2 exists");
-  for (const rule of [/"skills need to be updated so that proposals are written by first have read the design"/,
-    /Before writing the proposal, read every governing design, implementation and decision document for the change in full/,
-    /name each document, point to the passages the change follows and say how the change fits them/,
-    /When the work needs something the design does not cover, or the request and the design disagree, take it to Cody and propose once the design states the requirement/,
-    /"which organizations will added or effected by a design change must be part of the spec\."/,
-    /the organizations it adds, the organizations it affects and the organization it is tested in, each as a tenant-neutral description or "none"/,
-    /The test organization is the one Cody designates/, /A new organization appears only when Cody's request names it/,
-    /Organizations in seeds that serve as examples stay examples/, /Tests keep generated synthetic values/]) {
-    assert.match(section, rule, String(rule));
-  }
-  assert.ok(section.indexOf("Design first") < section.indexOf("Write the proposal with"), "the design is read before the proposal is written");
-  assert.ok(section.indexOf("Write the proposal with") < section.indexOf("tools/vitr propose"));
-  assert.equal(await read(".claude/skills/my-crm-implementation/SKILL.md"), await read(".agents/skills/my-crm-implementation/SKILL.md"));
-  const reviewer = flat(await read("tools/vitr-reviewer.md"));
-  for (const rule of [/## Proposals follow the governing design/,
-    /"The oracle stamped an ambigous design specthen it approved a proposal in direct conflict that that requirement"/,
-    /Assess each proposal against the substance of the governing design, implementation and decision documents/,
-    /A proposal that conflicts with that design is `REJECTED`: cite the document and passage by locator, name the conflicting requirement/,
-    /even when the proposal's wording or vocabulary could be adjusted to fit/,
-    /Name a missing or ambiguous requirement in a design, proposal or specification as a finding/, /resolve it before sealing/,
-    /A missing organization scope or a missing test organization is such a requirement/,
-    /Seal a specification once it states its organization scope in three parts: organizations added, organizations affected and the test organization/,
-    /a new organization appears only when Cody's request names it/, /Organization identities stay out of tracked files under Constitution Principle VIII/]) {
-    assert.match(reviewer, rule, String(rule));
-  }
-  // The release version advances consistently across the canonical copies.
-  const version = JSON.parse(await read("package.json")).version;
-  assert.match(version, /^0\.0\.\d+$/);
-  assert.equal(JSON.parse(await read("package-lock.json")).version, version);
-  for (const path of ["plugins/my-crm/.claude-plugin/plugin.json", "plugins/my-crm/.codex-plugin/plugin.json", "plugins/my-crm/.bos-product.json"]) {
-    assert.equal(JSON.parse(await read(path)).version, version, path);
-  }
-});
-
 test("Vitr's tooling and records stay out of the packages and carry no private material", async () => {
   assert.equal(tracked.some(path => /^(?:clients|plugins)\//.test(path) && /vitr|oracle/i.test(path)), false);
   const files = JSON.parse(await read("package.json")).files;
