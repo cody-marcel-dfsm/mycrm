@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import math
 import http.client
 import json
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -41,6 +43,8 @@ CONFIG = Path.home() / ".config/bos-build/client.json"
 TICKETS = Path.home() / ".config/bos-build/tickets"
 MAX_REQUEST = 65536
 MAX_RESPONSE = 16 * 1024 * 1024
+# A bearer token is one run of visible ASCII: anything else is refused before any connection.
+TOKEN = re.compile(r"[\x21-\x7e]+")
 
 
 class ShipError(Exception):
@@ -63,17 +67,24 @@ class Client:
         if set(config) - {"endpoint", "certificate_sha256", "token"} or not all(
                 isinstance(config.get(key), str) and config[key] for key in ("endpoint", "certificate_sha256", "token")):
             raise ShipError("The build client configuration needs endpoint, certificate_sha256 and token")
+        if not TOKEN.fullmatch(config["token"]):
+            raise ShipError("The build client token is malformed")
         url = urllib.parse.urlsplit(config["endpoint"])
         if url.scheme != "https" or url.path not in ("", "/") or url.username or url.query or url.fragment:
             raise ShipError("The build endpoint must be an HTTPS origin")
         self.config, self.url = config, url
 
-    def request(self, path: str, body=None, headers=None) -> dict:
+    def redact(self, text: str) -> str:
+        """Text from the host, with the token removed should the host ever echo it."""
+        return text.replace(self.config["token"], "[token]")
+
+    def request(self, path: str, body=None, headers=None, timeout: float = 600.0) -> dict:
         # The pinned certificate is checked BEFORE the bearer token is sent, on every connection.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        connection = http.client.HTTPSConnection(self.url.hostname, self.url.port or 443, context=context, timeout=600)
+        connection = http.client.HTTPSConnection(self.url.hostname, self.url.port or 443, context=context,
+                                                 timeout=max(timeout, 0.001))
         try:
             connection.connect()
             actual = hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest()
@@ -83,7 +94,8 @@ class Client:
                                headers={"Authorization": "Bearer " + self.config["token"], **(headers or {})})
             response = connection.getresponse()
             data = response.read(MAX_RESPONSE + 1)
-        except (OSError, http.client.HTTPException) as error:
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            # Only the error's type is reported: its text can carry request headers.
             raise ShipError(f"Build service unreachable: {type(error).__name__}") from None
         finally:
             connection.close()
@@ -91,9 +103,9 @@ class Client:
             raise ShipError("Build service response too large")
         # No redirect is followed: any non-200 answer is reported as it is.
         if response.status != 200:
-            raise HTTPStatus(response.status, data.decode(errors="replace"))
+            raise HTTPStatus(response.status, self.redact(data.decode(errors="replace")))
         try:
-            return json.loads(data)
+            return json.loads(self.redact(data.decode("utf-8")))
         except ValueError:
             raise ShipError("Build service returned a response that is not JSON") from None
 
@@ -101,7 +113,7 @@ class Client:
 def load_config(path: Path) -> Client:
     try:
         return Client(json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, AttributeError) as error:
         raise ShipError(f"No usable build client configuration at {path}: {type(error).__name__}") from None
 
 
@@ -143,12 +155,28 @@ def request_bytes(text: str, title: str) -> bytes:
     return value
 
 
+def sync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def write_ticket(path: Path, ticket: dict) -> None:
+    """Write the ticket and make its name durable, with every directory this call created."""
+    created = []
+    folder = path.parent
+    while not folder.exists():
+        created.append(folder)
+        folder = folder.parent
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
         json.dump(ticket, stream, indent=2)
         stream.flush()
         os.fsync(stream.fileno())
+    for directory in [path.parent, *(entry.parent for entry in created)]:
+        sync_directory(directory)
 
 
 def upload(client: Client, repo: Path, ticket: dict, base: str) -> dict:
@@ -186,18 +214,44 @@ def bound(result: dict, ticket: dict) -> dict:
     return result
 
 
-def observe(client: Client, ticket: dict, deadline_seconds: float, interval: float, out) -> dict:
-    """Poll the ticket's build to a terminal status within this observation deadline."""
-    deadline = time.monotonic() + deadline_seconds
+class Observation:
+    """One observation deadline: every status read and its response fit inside it."""
+
+    def __init__(self, client: Client, ticket: dict, seconds: float):
+        self.client, self.ticket, self.seconds = client, ticket, seconds
+        self.deadline = time.monotonic() + seconds
+
+    def expired(self, status: str) -> ShipError:
+        return ShipError(f"The build is still {status} after {self.seconds:g} s; the ticket is kept: "
+                         "resume with npm run ship -- --resume " + self.ticket["path"])
+
+    def read(self, last: str = "unobserved") -> dict:
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise self.expired(last)
+        try:
+            result = self.client.request("/v1/builds/" + self.ticket["id"], timeout=remaining)
+        except ShipError:
+            if time.monotonic() >= self.deadline:
+                raise self.expired(last) from None  # The read ran out with the deadline.
+            raise
+        # A result that arrives after the deadline is not accepted, whatever it says.
+        if time.monotonic() > self.deadline:
+            raise self.expired(last)
+        return bound(result, self.ticket)
+
+
+def observe(watch: Observation, interval: float, out, first: dict | None = None) -> dict:
+    """Follow the ticket's build to a terminal status within the observation deadline."""
+    result = first if first is not None else watch.read()
     while True:
-        result = bound(client.request("/v1/builds/" + ticket["id"]), ticket)
         print(json.dumps(result), file=out, flush=True)
         if result.get("status") not in IN_PROGRESS:
             return result
-        if time.monotonic() + interval > deadline:
-            raise ShipError(f"The build is still {result.get('status')} after {deadline_seconds:g} s; the ticket is kept: "
-                            "resume with npm run ship -- --resume " + ticket["path"])
+        if time.monotonic() + interval > watch.deadline:
+            raise watch.expired(result.get("status"))
         time.sleep(interval)
+        result = watch.read(result.get("status"))
 
 
 def ship(repo: Path, client: Client, request_text: str, tickets: Path, deadline: float, interval: float, out) -> dict:
@@ -222,7 +276,7 @@ def ship(repo: Path, client: Client, request_text: str, tickets: Path, deadline:
         if error.status != 503:
             raise
         # The host may have accepted it; its status is the answer.
-    return observe(client, ticket, deadline, interval, out)
+    return observe(Observation(client, ticket, deadline), interval, out)
 
 
 def resume(repo: Path, client: Client, path: Path, deadline: float, interval: float, out) -> dict:
@@ -232,16 +286,18 @@ def resume(repo: Path, client: Client, path: Path, deadline: float, interval: fl
     if hashlib.sha256(ticket["request_text"].encode("utf-8")).hexdigest() != ticket["request_sha256"]:
         raise ShipError("The ticket's stored request does not match its digest")
     ticket["path"] = str(path)
+    watch = Observation(client, ticket, deadline)
     try:
-        bound(client.request("/v1/builds/" + ticket["id"]), ticket)
+        # The first verified status is the answer when it is terminal, and the start otherwise.
+        return observe(watch, interval, out, watch.read())
     except HTTPStatus as error:
         if error.status != 404:
             raise
-        # The host never recorded the upload: re-send the identical request under the same id.
-        info = client.request("/v1/info")
-        _name, line = project(info, git(repo, "remote", "get-url", "origin"))
-        upload(client, repo, ticket, line.get("base", ""))
-    return observe(client, ticket, deadline, interval, out)
+    # The host never recorded the upload: re-send the identical request under the same id.
+    info = client.request("/v1/info")
+    _name, line = project(info, git(repo, "remote", "get-url", "origin"))
+    upload(client, repo, ticket, line.get("base", ""))
+    return observe(watch, interval, out)
 
 
 def main(argv=None) -> int:
@@ -253,6 +309,10 @@ def main(argv=None) -> int:
     parser.add_argument("--deadline", type=float, default=1800.0, help="seconds to observe the build")
     parser.add_argument("--interval", type=float, default=15.0, help="seconds between status reads")
     args = parser.parse_args(argv)
+    for name in ("deadline", "interval"):
+        value = getattr(args, name)
+        if not math.isfinite(value) or value <= 0:
+            parser.error(f"--{name} must be a finite number of seconds above zero")
     os.umask(0o077)
     try:
         repo = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))

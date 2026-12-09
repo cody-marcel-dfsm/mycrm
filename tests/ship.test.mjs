@@ -59,9 +59,11 @@ async function buildHost(t, answers) {
       const body = Buffer.concat(chunks);
       const entry = { method: request.method, path: request.url, authorization: request.headers.authorization, body };
       requests.push(entry);
-      const [status, value] = answers(entry, requests);
-      response.writeHead(status, { "content-type": "application/json", ...(status === 302 ? { location: "https://example.invalid/" } : {}) });
-      response.end(JSON.stringify(value));
+      const [status, value, delay = 0] = answers(entry, requests);
+      setTimeout(() => {
+        response.writeHead(status, { "content-type": "application/json", ...(status === 302 ? { location: "https://example.invalid/" } : {}) });
+        response.end(JSON.stringify(value));
+      }, delay);
     });
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -308,6 +310,72 @@ test("resume reads the ticket's status first and re-sends the identical request 
   assert.equal(foreign.code, 1);
   assert.match(foreign.stderr, /another build endpoint/);
   assert.equal(other.requests.length, 0);
+});
+
+test("a malformed token is refused without echoing it, and a host that echoes the token is redacted", { timeout: 60_000 }, async t => {
+  const r = await repository(t);
+  await r.commit("b.txt", "b\n");
+  const h = await buildHost(t, host(r.origin, ["SUCCESS"]));
+  const broken = `${TOKEN}\nInjected: yes`;
+  const malformed = await ship(r, h, [], { config: { endpoint: h.endpoint, certificate_sha256: h.pin, token: broken } });
+  assert.equal(malformed.code, 1);
+  assert.match(malformed.stderr, /token is malformed/);
+  assert.ok(!malformed.stderr.includes(TOKEN) && !malformed.stdout.includes(TOKEN));
+  assert.equal(h.requests.length, 0);
+  // A refusal body and a status result that both repeat the token print it redacted.
+  for (const answer of [
+    entry => entry.path === "/v1/info" ? [200, info(r.origin)] : [400, { error: `bad ${TOKEN}` }],
+    (entry, requests) => {
+      if (entry.path === "/v1/info") return [200, info(r.origin)];
+      const posted = upload(requests.find(item => item.method === "POST")).metadata;
+      return entry.method === "POST" ? [200, { status: "QUEUED" }]
+        : [200, { ...posted, request: undefined, status: "FAILURE", reason: `echo ${TOKEN}` }];
+    },
+  ]) {
+    const echo = await buildHost(t, answer);
+    const result = await ship(r, echo);
+    assert.equal(result.code, 1);
+    assert.ok(!result.stderr.includes(TOKEN) && !result.stdout.includes(TOKEN), "the token is never printed");
+    assert.match(result.stdout + result.stderr, /\[token\]/);
+  }
+});
+
+test("the observation deadline bounds a slow status read, and a late SUCCESS is not accepted", { timeout: 60_000 }, async t => {
+  const r = await repository(t);
+  await r.commit("b.txt", "b\n");
+  let ticket = null;
+  const h = await buildHost(t, entry => {
+    if (entry.path === "/v1/info") return [200, info(r.origin)];
+    if (entry.method === "POST") { ticket = upload(entry).metadata; return [200, { status: "QUEUED" }]; }
+    return [200, { ...ticket, request: undefined, status: "SUCCESS" }, 1500];
+  });
+  const started = Date.now();
+  const result = await ship(r, h, ["--deadline", "0.5"]);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /after 0.5 s; the ticket is kept: resume/);
+  assert.ok(Date.now() - started < 1400, "the read gave up at the deadline");
+  for (const value of ["0", "-1", "inf", "nan"]) {
+    const refused = await ship(r, h, ["--deadline", value]);
+    assert.equal(refused.code, 2);
+    assert.match(refused.stderr, /finite number of seconds above zero/);
+  }
+});
+
+test("resume returns the first verified terminal status without reading again", { timeout: 60_000 }, async t => {
+  const r = await repository(t);
+  await r.commit("b.txt", "b\n");
+  let answer = null;
+  const h = await buildHost(t, (entry, requests) => answer(entry, requests));
+  answer = host(r.origin, ["RUNNING"]);
+  const expired = await ship(r, h, ["--deadline", "0.2"]);
+  const [ticket] = await ticketFiles(expired.tickets);
+  const original = upload(h.requests.find(entry => entry.method === "POST")).metadata;
+  h.requests.length = 0;
+  let reads = 0;
+  answer = () => reads++ ? [500, { error: "gone" }] : [200, { ...original, request: undefined, status: "SUCCESS" }];
+  const resumed = await ship(r, h, ["--resume", ticket]);
+  assert.equal(resumed.code, 0, resumed.stderr);
+  assert.equal(h.requests.length, 1);
 });
 
 test("the submission client stays out of the generated product packages", async () => {
