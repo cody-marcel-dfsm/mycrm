@@ -446,6 +446,36 @@ test("a TLS handshake that keeps trickling ends at the request deadline", { time
   assert.ok(Number(elapsed) < 1.2, `the handshake ended at its deadline (${output})`);
 });
 
+test("a stalled handshake gets only the deadline left after a slow name resolution", { timeout: 60_000 }, async () => {
+  // Resolution takes 0.4 s of a 0.6 s deadline; the silent server then stalls the handshake. The
+  // exchange ends at the absolute deadline, not 0.6 s after resolution finished.
+  const program = [
+    "import socket, sys, threading, time",
+    "sys.path.insert(0, sys.argv[1])",
+    "import ship",
+    "server = socket.create_server(('127.0.0.1', 0))",
+    "held = []",
+    "threading.Thread(target=lambda: held.append(server.accept()), daemon=True).start()",
+    "real = socket.getaddrinfo",
+    "def slow(*args, **kwargs):",
+    "    time.sleep(0.4)",
+    "    return real(*args, **kwargs)",
+    "socket.getaddrinfo = slow",
+    "port = server.getsockname()[1]",
+    "client = ship.Client({'endpoint': f'https://127.0.0.1:{port}', 'certificate_sha256': '0' * 64, 'token': 'synthetic'})",
+    "started = time.monotonic()",
+    "try:",
+    "    client.request('/v1/info', deadline=time.monotonic() + 0.6)",
+    "    print('returned')",
+    "except ship.ShipError as error:",
+    "    print(f'{time.monotonic() - started:.2f} {error}')",
+  ].join("\n");
+  const output = execFileSync("python3", ["-B", "-I", "-c", program, join(line, "tools")], { encoding: "utf8" }).trim();
+  const [elapsed, ...message] = output.split(" ");
+  assert.match(message.join(" "), /Build service unreachable/, output);
+  assert.ok(Number(elapsed) >= 0.55 && Number(elapsed) < 0.85, `the handshake ended at the absolute deadline (${output})`);
+});
+
 test("resume returns the first verified terminal status without reading again", { timeout: 60_000 }, async t => {
   const r = await repository(t);
   await r.commit("b.txt", "b\n");
