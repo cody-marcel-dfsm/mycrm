@@ -414,6 +414,38 @@ test("name resolution counts against the request deadline", { timeout: 60_000 },
   assert.ok(Number(elapsed) < 1, `the exchange ended at its deadline (${output})`);
 });
 
+test("a TLS handshake that keeps trickling ends at the request deadline", { timeout: 60_000 }, async () => {
+  // The server opens a TLS record and then sends one byte at a time, so no single read times out.
+  const program = [
+    "import socket, sys, threading, time",
+    "sys.path.insert(0, sys.argv[1])",
+    "import ship",
+    "server = socket.create_server(('127.0.0.1', 0))",
+    "def trickle():",
+    "    peer, _ = server.accept()",
+    "    try:",
+    "        peer.sendall(bytes([0x16, 0x03, 0x03, 0x40, 0x00]))",
+    "        for _ in range(100):",
+    "            time.sleep(0.05)",
+    "            peer.sendall(b'\\x00')",
+    "    except OSError:",
+    "        pass",
+    "threading.Thread(target=trickle, daemon=True).start()",
+    "port = server.getsockname()[1]",
+    "client = ship.Client({'endpoint': f'https://127.0.0.1:{port}', 'certificate_sha256': '0' * 64, 'token': 'synthetic'})",
+    "started = time.monotonic()",
+    "try:",
+    "    client.request('/v1/info', deadline=time.monotonic() + 0.4)",
+    "    print('returned')",
+    "except ship.ShipError as error:",
+    "    print(f'{time.monotonic() - started:.2f} {error}')",
+  ].join("\n");
+  const output = execFileSync("python3", ["-B", "-I", "-c", program, join(line, "tools")], { encoding: "utf8" }).trim();
+  const [elapsed, ...message] = output.split(" ");
+  assert.match(message.join(" "), /Build service unreachable/, output);
+  assert.ok(Number(elapsed) < 1.2, `the handshake ended at its deadline (${output})`);
+});
+
 test("resume returns the first verified terminal status without reading again", { timeout: 60_000 }, async t => {
   const r = await repository(t);
   await r.commit("b.txt", "b\n");

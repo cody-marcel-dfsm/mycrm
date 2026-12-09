@@ -158,8 +158,13 @@ class Client:
                         raise
             if raw is None:
                 raise ConnectionError("no build service address accepted the connection")
-            connection.sock = context.wrap_socket(raw, server_hostname=self.url.hostname)
-            transport.append(connection.sock)
+            # The handshake runs on the wrapped socket the watchdog already holds, so the deadline
+            # interrupts it like any other read.
+            secure = context.wrap_socket(raw, server_hostname=self.url.hostname, do_handshake_on_connect=False)
+            transport.append(secure)
+            secure.settimeout(max(0.001, end - time.monotonic()))
+            secure.do_handshake()
+            connection.sock = secure
             actual = hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest()
             if actual != self.config["certificate_sha256"]:
                 raise ShipError("The build host's certificate does not match the configured pin; nothing was sent")
