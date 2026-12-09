@@ -37,7 +37,7 @@ until `APPROVED`. A commit that changes code after the approval needs its own te
 review before release; the receipt binds the candidate's code. Genuine
 documentation-only work needs no specification.
 
-## 4. Ship
+## 4. Release
 
 ```sh
 npm run ship

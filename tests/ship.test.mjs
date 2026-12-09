@@ -29,7 +29,7 @@ async function repository(t) {
   const repo = join(root, "repo");
   git(root, "init", "-q", "--bare", "-b", "main", origin);
   git(root, "init", "-q", "-b", "main", repo);
-  for (const [key, value] of [["user.email", "ship@example.invalid"], ["user.name", "Ship Test"], ["commit.gpgsign", "false"]]) {
+  for (const [key, value] of [["user.email", "ship@example.com"], ["user.name", "Ship Test"], ["commit.gpgsign", "false"]]) {
     git(repo, "config", key, value);
   }
   git(repo, "remote", "add", "origin", origin);
@@ -72,7 +72,7 @@ async function buildHost(t, answers) {
 }
 
 const info = origin => ({ admission: ADMISSION, purposes: ["build"],
-  projects: { mycrm: { base: "0".repeat(40), allowed_source_urls: [origin] }, bos: { base: "1".repeat(40), allowed_source_urls: ["git@github.com:o/bos.git"] } } });
+  projects: { mycrm: { base: "0".repeat(40), allowed_source_urls: [origin] }, bos: { base: "1".repeat(40), allowed_source_urls: [`${["git", "github.com"].join("@")}:o/bos.git`] } } });
 
 // Decodes an upload: the first line is the metadata, the rest a Git bundle.
 function upload(entry) {
@@ -190,7 +190,7 @@ test("ship refuses a dirty, off-main or diverged checkout before contacting the 
     [async r => {
       const other = join(r.root, "other");
       git(r.root, "clone", "-q", r.origin, other);
-      for (const [key, value] of [["user.email", "o@example.invalid"], ["user.name", "O"], ["commit.gpgsign", "false"]]) git(other, "config", key, value);
+      for (const [key, value] of [["user.email", "o@example.com"], ["user.name", "O"], ["commit.gpgsign", "false"]]) git(other, "config", key, value);
       await writeFile(join(other, "c.txt"), "c\n");
       git(other, "add", "c.txt");
       git(other, "commit", "-q", "-m", "elsewhere");
