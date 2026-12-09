@@ -1,0 +1,106 @@
+{
+  "acceptance": [
+    {
+      "criterion": "The wrapper installs Vitr commit b722edfbd8ad5b1baf0c91e89725737f09146d37 with the node-complete runner, reuses matching installations and exits unsuccessfully on installation failure.",
+      "id": "A1"
+    },
+    {
+      "criterion": "My CRM's configuration loads without declaring required specification fields. Synthetic integration coverage proves kindless findings are invalid, design_conflict and requirement_gap block at high risk, and a medium defect permits a sealed valid specification without extra fields. Retain actual old-pin failure and new-pin success evidence identifying both installed revisions.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The node-complete runner continues to accept only nonempty, completely passing runs and rejects failed, cancelled, skipped, TODO, empty and malformed runs.",
+      "id": "A3"
+    },
+    {
+      "criterion": "CI retains deterministic Vitr validation and product checks. Release preparation and publication retain candidate-code-bound receipt verification, consistent versions, successful exact-candidate CI, leased publication and read-back.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Select the next unpublished 0.0.x patch above freshly fetched published main's patch number, avoiding any release ref occupied by another candidate. Package and lockfile versions, canonical plugin manifests and generated client manifests agree; regenerate clients with npm run build:clients. Generated product content changes only for version metadata, and maintainer tooling remains excluded from distributed packages.",
+      "id": "A5"
+    }
+  ],
+  "base": "1e3b91f5b42b3735e3c9e4515fa685ca8fdf9910",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "tools/vitr-reviewer.md",
+    "vitr.toml"
+  ],
+  "replaces": "666cc7406b0194230729f510555aae4721b77bddfdfd92a877a340dec99fddf3",
+  "scope": [
+    "tools/vitr.pin",
+    "tests/vitr-integration.test.mjs",
+    "tests/vitr-node-runner.test.mjs",
+    "tests/vitr-ci.test.mjs",
+    "tests/vitr-release.test.mjs",
+    "tests/helpers/vitr-fixture.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/"
+  ],
+  "seal": "8cd8c0fcc31d317f85bfa82914dc56b6e96e07f968cb394326229a6335f4b1ba",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-09T23:15:24Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the exact pin, installation reuse and failure behavior, configuration compatibility and focused finding-kind regression; demonstrate failure against the old installed revision and success against the new revision.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A3"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Exercise real nested Node runs and malformed summaries to preserve complete-pass semantics.",
+      "target": "tests/vitr-node-runner.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify deterministic CI validation, retained product checks and fail-closed range selection.",
+      "target": "tests/vitr-ci.test.mjs"
+    },
+    {
+      "covers": [
+        "A4",
+        "A5"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Exercise synthetic release admission and publication with the upgraded Vitr, preserving receipts, version advancement and consistency, occupied-ref rejection, CI, lease and destination checks; verify actual repository version copies and package isolation through the retained product checks.",
+      "target": "tests/vitr-release.test.mjs"
+    }
+  ],
+  "title": "Update the Vitr pin and release the next unpublished 0.0.x patch",
+  "verdict": "APPROVED"
+}
