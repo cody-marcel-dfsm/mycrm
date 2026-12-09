@@ -59,11 +59,13 @@ async function buildHost(t, answers) {
       const body = Buffer.concat(chunks);
       const entry = { method: request.method, path: request.url, authorization: request.headers.authorization, body };
       requests.push(entry);
-      // An answer is [status, value, delay ms, trickle ms per byte]; a value { raw } is sent as written.
-      const [status, value, delay = 0, trickle = 0] = answers(entry, requests);
+      // An answer is [status, value, delay ms, trickle ms per byte, Connection: close]; a value { raw }
+      // is sent as written.
+      const [status, value, delay = 0, trickle = 0, close = false] = answers(entry, requests);
       const text = Buffer.from(value?.raw ?? JSON.stringify(value));
       setTimeout(() => {
         response.writeHead(status, { "content-type": "application/json", "content-length": text.length,
+          ...(close ? { connection: "close" } : {}),
           ...(status === 302 ? { location: "https://example.invalid/" } : {}) });
         if (!trickle) return response.end(text);
         let at = 0;
@@ -372,16 +374,18 @@ test("the observation deadline bounds a slow status read, and a late SUCCESS is 
   assert.match(result.stderr, /after 0.5 s; the ticket is kept: resume/);
   assert.ok(Date.now() - started < 1400, "the read gave up at the deadline");
   // A body that keeps arriving, one byte at a time, is still cut off at the deadline.
-  const trickling = await buildHost(t, entry => {
-    if (entry.path === "/v1/info") return [200, info(r.origin)];
-    if (entry.method === "POST") { ticket = upload(entry).metadata; return [200, { status: "QUEUED" }]; }
-    return [200, { ...ticket, request: undefined, status: "SUCCESS" }, 0, 20];
-  });
-  const trickleStart = Date.now();
-  const trickled = await ship(r, trickling, ["--deadline", "0.5"]);
-  assert.equal(trickled.code, 1);
-  assert.match(trickled.stderr, /after 0.5 s; the ticket is kept: resume/);
-  assert.ok(Date.now() - trickleStart < 2500, "the trickling read ended at the deadline");
+  for (const close of [false, true]) {
+    const trickling = await buildHost(t, entry => {
+      if (entry.path === "/v1/info") return [200, info(r.origin)];
+      if (entry.method === "POST") { ticket = upload(entry).metadata; return [200, { status: "QUEUED" }]; }
+      return [200, { ...ticket, request: undefined, status: "SUCCESS" }, 0, 20, close];
+    });
+    const trickleStart = Date.now();
+    const trickled = await ship(r, trickling, ["--deadline", "0.5"]);
+    assert.equal(trickled.code, 1);
+    assert.match(trickled.stderr, /after 0.5 s; the ticket is kept: resume/);
+    assert.ok(Date.now() - trickleStart < 2500, `the trickling read ended at the deadline (Connection: close ${close})`);
+  }
   for (const value of ["0", "-1", "inf", "nan"]) {
     const refused = await ship(r, h, ["--deadline", value]);
     assert.equal(refused.code, 2);

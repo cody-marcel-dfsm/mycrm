@@ -102,17 +102,22 @@ class Client:
                                                  timeout=remaining)
         # A socket timeout only bounds silence; the watchdog ends the whole exchange at the deadline,
         # however steadily the host keeps sending.
+        # The transport is held here from connect onwards: a Connection: close response drops the
+        # connection's own reference while its body is still being read.
+        transport = []
+
         def cut():
-            try:
-                if connection.sock:
-                    connection.sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass  # Already closed: the exchange is over either way.
+            for sock in transport:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass  # Already closed: the exchange is over either way.
         watchdog = threading.Timer(remaining, cut)
         watchdog.daemon = True
         watchdog.start()
         try:
             connection.connect()
+            transport.append(connection.sock)
             actual = hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest()
             if actual != self.config["certificate_sha256"]:
                 raise ShipError("The build host's certificate does not match the configured pin; nothing was sent")
