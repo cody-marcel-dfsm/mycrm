@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
+import { ensureVitr, line, syntheticRepository, vitrPython } from "./helpers/vitr-fixture.mjs";
 
 const PIN = "b722edfbd8ad5b1baf0c91e89725737f09146d37";
 const read = path => readFile(join(line, path), "utf8");
@@ -123,4 +123,56 @@ test("the build context refuses Vitr's model steps", async t => {
   const result = spawnSync(join(line, "tools/vitr"), ["propose", "--context", "build", proposal], { cwd: line, encoding: "utf8" });
   assert.equal(result.status, 4, result.stdout + result.stderr);
   assert.match(result.stdout, /POLICY/);
+});
+
+const KINDS = `
+import json, sys
+from pathlib import Path
+from vitr import config as configuration, spec as specs, steps
+from vitr.errors import InvalidAnswer
+c = configuration.load(Path(sys.argv[1]))
+def answer(findings):
+    return {"status": "COMPLETE", "missing": None, "title": "Synthetic change", "change_class": "bug_fix",
+            "scope": ["source.mjs", "tests/"], "acceptance": [{"id": "A1", "criterion": "Synthetic criterion"}],
+            "tests": [{"id": "T1", "layer": "unit", "target": "tests/fixed.test.mjs", "covers": ["A1"], "purpose": "Synthetic proof"}],
+            "data_types": [], "fields": [], "findings": findings, "references": [],
+            "classifications": {"api_version": "none", "api_version_request": None, "protected_effects": [], "authentication": "none"}}
+def finding(kind, risk="low"):
+    f = {"id": None, "kind": kind, "risk": risk, "summary": "synthetic", "reproduction": "synthetic",
+         "required_behavior": "synthetic", "affected_paths": ["source.mjs"], "acceptance_checks": ["synthetic"]}
+    if kind is None: del f["kind"]
+    return f
+def assemble():
+    assembled = steps.assemble_propose(c, "Synthetic proposal")
+    if assembled["status"] == "ERROR": sys.exit(assembled["message"])
+    return assembled["run"]
+out = {"required_fields": c.required_fields}
+run = assemble()
+try:
+    steps.complete_propose(c, run, answer([finding(None)])); out["kindless"] = "accepted"
+except InvalidAnswer:
+    out["kindless"] = "invalid"
+for kind in ("design_conflict", "requirement_gap"):
+    r = steps.complete_propose(c, assemble(), answer([finding(kind)]))
+    out[kind] = [r["verdict"], [[f["kind"], f["risk"]] for f in r["findings"]], "spec" in r]
+r = steps.complete_propose(c, run, answer([finding("defect", "medium")]))
+document = json.loads(Path(r["spec"]).read_text())
+out["defect"] = [r["verdict"], [[f["kind"], f["risk"]] for f in document["findings"]], specs.verify(document, c)]
+print(json.dumps(out))
+`;
+
+test("under My CRM's configuration every finding needs a kind, design conflicts and requirement gaps block, and no spec field is required", async t => {
+  const { repo, write, commit } = await syntheticRepository(t, "mycrm-vitr-kinds-");
+  await write("Vault/docs/CONSTITUTION.md", "# Synthetic constitution\n");
+  await write("Vault/docs/architecture.md", "# Synthetic architecture\n");
+  await write("Vault/decisions/0001-synthetic.md", "# Synthetic decision\n");
+  await write("Vault/docs/issues/synthetic.md", "# Synthetic issue\n");
+  await write("tools/vitr-reviewer.md", "# Synthetic reviewer\n");
+  commit("corpus");
+  const result = JSON.parse(python(KINDS, repo));
+  assert.deepEqual(result.required_fields, {});
+  assert.equal(result.kindless, "invalid", "a finding without a kind is not a valid answer");
+  assert.deepEqual(result.design_conflict, ["REJECTED", [["design_conflict", "high"]], false]);
+  assert.deepEqual(result.requirement_gap, ["REJECTED", [["requirement_gap", "high"]], false]);
+  assert.deepEqual(result.defect, ["APPROVED", [["defect", "medium"]], []], "a medium defect seals and verifies without extra fields");
 });
