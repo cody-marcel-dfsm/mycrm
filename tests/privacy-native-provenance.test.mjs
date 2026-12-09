@@ -23,15 +23,15 @@ async function fixture(t) {
 test("reviewer run and series identities receive no allowance in private or public files", async t => {
   const f = await fixture(t), run = randomUUID(), series = randomUUID();
   // Old reviewer metadata beside the documents grants nothing.
-  await f.write(`.git/oracle/runs/${run}/outcome.json`, {kind: "proposal", reviewer_invoked: true, outcome: "APPROVED"});
-  await f.write(`.git/oracle/series/${"1".repeat(40)}.json`, {series_id: series, rounds: [{round: 1}]});
+  await f.write(`.git/reviewer/runs/${run}/outcome.json`, {kind: "proposal", reviewer_invoked: true, outcome: "APPROVED"});
+  await f.write(`.git/reviewer/series/${"1".repeat(40)}.json`, {series_id: series, rounds: [{round: 1}]});
   await f.check();
   for (const [name, value] of [
-    ["Vault/tmp/completion.json", {schema: "my-crm.shipment-completion/v1", oracle: {series_id: series}}],
-    ["Vault/tmp/custody.json", {schema: "my-crm.proposal-evidence-custody/v1", files: [{original: path.join(f.root, ".git/oracle/runs", run, "process.json")}]}],
+    ["Vault/tmp/completion.json", {schema: "my-crm.shipment-completion/v1", reviewer: {series_id: series}}],
+    ["Vault/tmp/custody.json", {schema: "my-crm.proposal-evidence-custody/v1", files: [{original: path.join(f.root, ".git/reviewer/runs", run, "process.json")}]}],
     ["Vault/tmp/native-continuation.json", {invocation: {id: run, kind: "proposal"}, series: {id: series}}],
     ["Vault/tmp/diagnostic.json", {kind: "mycrm-current-checkpoint-authority-drift-diagnosis-v1", original_native_review: {invocation: run}}],
-    ["public.json", {schema: "my-crm.shipment-completion/v1", oracle: {series_id: series}}],
+    ["public.json", {schema: "my-crm.shipment-completion/v1", reviewer: {series_id: series}}],
   ]) {
     const filename = await f.write(name, value), original = await readFile(filename);
     await assert.rejects(f.check(), /uuid-value/, name);

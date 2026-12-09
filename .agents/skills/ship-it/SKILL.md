@@ -23,10 +23,10 @@ release. `INTEGRATE` means integrate `origin/main` first.
 
 ## 2. Version
 
-Advance the release version above published main's in `package.json`,
-`package-lock.json` and the canonical plugin manifests, regenerate the clients with
-`npm run build:clients`, and commit, before the final review. Agents never invent
-production version lines; the release advances the existing line.
+Run `npm run release:version` and commit, before the final review. It advances only
+the last component of the 0.0.x release version past published main's, writes
+`package.json`, `package-lock.json` and the canonical plugin manifests and regenerates
+the clients with `npm run build:clients`; the release advances the existing line.
 
 ## 3. Review
 

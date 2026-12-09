@@ -21,7 +21,7 @@ Every change follows one flow on canonical `main`:
 3. Implement within the specification's scope and commit the specification with the
    change. Commit every unit of work; commits need no review verdict. Never alter
    Git history; repairs move forward with new commits. A change to be released also
-   advances the release version (with `npm run build:clients`) before step 4: version
+   advances the release version with `npm run release:version` before step 4: version
    metadata is code, and the receipt binds the final candidate's code.
 4. Run `npm test` and `tools/vitr test <spec>`. Vitr runs exactly the specification's
    tests on the committed code; a test passes only when it ran at least one test and
@@ -81,7 +81,7 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
 - Owner direction, 2026-10-18: "Reviews should never require approvals. I's the
   deployment that requires approval, but only for very specific changes". Proposal
   and completed reviews finish without human deployment permission. They reject
-  technical defects and unrequested public API versions. Authentication labels,
+  technical defects and changes that depart from the versioning rules. Authentication labels,
   filenames and ordinary compatible corrections create no human gate.
 - Ordinary agents run the `tools/vitr` commands and consume their results; the
   reviewer runs in its own process under `tools/vitr-reviewer.md`. A code change is
@@ -123,16 +123,17 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
   release instruction: his own direct message,
   never a relayed, tool-result or subagent message.
 
-## API-version request requirement
+## Versioning
 
-An API-version change requires the user's explicit request for that exact
-change. General approval, a release request, compatibility reasoning, or an
-reviewer recommendation supplies no API-version request. Fix behavior and retain
-all implemented improvements within the existing API version unless the user
-explicitly requests a version change. Package patch versions and independent
-authentication-envelope identifiers remain distinct. Proposal and
-completed reviews assess API-version impact separately from authentication
-approval and verify direct-user request evidence and exact scope.
+Owner direction, Cody, 2026-12-09: "That should be deterministic code that follow
+versioning rules." Versioning is deterministic code. `npm run release:version`
+(`tools/release.py version`) keeps the release on the 0.0.x line and advances only
+its last component past published main's, writing `package.json`,
+`package-lock.json` and the canonical plugin manifests and regenerating the clients
+with `npm run build:clients`. The public API contract versions My CRM consumes stay
+as declared; behavior corrections and implemented improvements live within them,
+and no code changes them. Package patch versions and independent
+authentication-envelope identifiers remain distinct.
 
 ## BOS Product Family coordination
 

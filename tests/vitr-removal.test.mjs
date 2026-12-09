@@ -68,7 +68,9 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   assert.ok(agents.indexOf("tools/vitr test") < agents.indexOf("tools/vitr review"));
   assert.ok(agents.indexOf("tools/vitr review") < agents.indexOf("npm run release:prepare"));
   assert.match(agents, /docs_only120s, bug_fix180s,\ndeep_bug_fix300s and feature300s/);
-  assert.match(agents, /## API-version request requirement/);
+  assert.match(agents, /## Versioning/);
+  assert.match(agents, /npm run release:version/);
+  assert.doesNotMatch(agents, /API-version request|explicit request for that exact/);
   assert.match(agents, /## Hard repository boundary/);
   assert.match(agents, /Never stage, commit, push, package, publish, or attach a Vault file/);
   assert.match(agents, /Builds run deterministic steps only/);
@@ -94,12 +96,14 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   // The version advance is code, so it comes before the final test and review that release:prepare's receipt covers.
   const ship = await read(".agents/skills/ship-it/SKILL.md");
   assert.ok(ship.indexOf("## 2. Version") < ship.indexOf("## 3. Review") && ship.indexOf("## 3. Review") < ship.indexOf("## 4. Release"), "ship-it versions, then reviews, then releases");
-  assert.ok(ship.indexOf("npm run build:clients") < ship.indexOf("tools/vitr review"));
+  assert.ok(ship.indexOf("npm run release:version") < ship.indexOf("tools/vitr review"));
   const implementation = await read(".agents/skills/my-crm-implementation/SKILL.md");
-  assert.ok(implementation.indexOf("npm run build:clients") < implementation.indexOf("tools/vitr review"));
+  assert.ok(implementation.indexOf("npm run release:version") < implementation.indexOf("tools/vitr review"));
+  assert.match(implementation, /Fix everything you find broken while you validate and test, whoever last touched it/);
+  assert.ok(implementation.indexOf("whoever last touched it") > implementation.indexOf("## 4. Pass the tests") && implementation.indexOf("whoever last touched it") < implementation.indexOf("## 5. Review"));
   const reviewer = await read("tools/vitr-reviewer.md");
   for (const rule of ["Hard repository boundary", "Authentication delegation", "Execution plane", "Customer data and Vault privacy",
-    "Package isolation", "Public API version request gate", "Protected effects", "## The reviewer itself", "decisions 0002", "0003",
+    "Package isolation", "Versioning rules", "Protected effects", "## The reviewer itself", "decisions 0002", "0003",
     "I don't care about the old reviewer"]) assert.ok(reviewer.includes(rule), rule);
 });
 

@@ -34,6 +34,7 @@
     "build:clients": "node scripts/build-clients.mjs",
     "check:clients": "node scripts/build-clients.mjs --check",
     "release:status": "python3 tools/release.py status",
+    "release:version": "python3 -B tools/release.py version",
     "release:prepare": "python3 tools/release.py prepare",
     "release:publish": "python3 tools/release.py publish",
     "ship": "python3 tools/ship.py",

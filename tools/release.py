@@ -143,6 +143,36 @@ def release_versions(root: Path, baseline: str, candidate: str) -> dict:
 
 # Vitr ----------------------------------------------------------------------
 
+def next_version(current: str, published: str) -> str:
+    """The deterministic release version: the current 0.0.N when it already advances past published
+    main's patch number, otherwise published main's patch number plus one. Only the last component
+    ever changes; no path increments another component or changes a public API contract version."""
+    major, minor, patch = parse_version(current)
+    base_major, base_minor, base_patch = parse_version(published)
+    if (major, minor) != (0, 0) or (base_major, base_minor) != (0, 0):
+        raise ReleaseError(f"Versions stay on the 0.0.x line: current {current}, published {published}")
+    return current if patch > base_patch else f"0.0.{base_patch + 1}"
+
+
+def write_version(root: Path) -> dict:
+    """Write the deterministic release version into every copy release_versions checks."""
+    published = show_json(root, BASELINE, "package.json").get("version")
+    package_path = root / "package.json"
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    version = next_version(package.get("version"), published)
+    paths = [package_path, root / "package-lock.json", *(root / CANONICAL / name for name in CANONICAL_MANIFESTS)]
+    for path in paths:
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["version"] = version
+        if path.name == "package-lock.json":
+            document.setdefault("packages", {}).setdefault("", {})["version"] = version
+        path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    built = subprocess.run(["npm", "run", "--silent", "build:clients"], cwd=root, capture_output=True, text=True)
+    if built.returncode != 0:
+        raise ReleaseError(f"npm run build:clients failed: {(built.stderr or built.stdout).strip()}")
+    return {"version": version, "published_version": published}
+
+
 def vitr_python(root: Path, program: str, *args: str) -> str:
     """Run a program with Vitr's own code, from the venv tools/vitr installs."""
     if subprocess.run([str(root / "tools" / "vitr"), "--version"], capture_output=True).returncode != 0:
@@ -418,6 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     second.add_argument("--deadline", type=int, default=1800, help="seconds to wait for CI")
     second.add_argument("--interval", type=float, default=15.0, help="seconds between status reads")
     commands.add_parser("ci-base", help="the commit a CI run's range starts from")
+    commands.add_parser("version", help="advance the last 0.0.x component past published main's and regenerate the clients")
     args = parser.parse_args(argv)
     try:
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
@@ -426,6 +457,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "status":
             result = status(root)
+        elif args.command == "version":
+            result = write_version(root)
         elif args.command == "prepare":
             result = prepare(root, args.candidate)
         else:

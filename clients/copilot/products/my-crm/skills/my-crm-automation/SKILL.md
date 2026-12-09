@@ -49,7 +49,7 @@ a caller payload. My CRM contributes domain expertise and consumes CRM
 instructions when the journey reaches its client step. Keep the compilation
 receipt separate from `awaiting_client` and `client_action_required` CRM
 instruction envelopes. All implemented journey improvements remain in API
-version 1; an API version change requires the user's explicit request.
+version 1, which stays as declared.
 
 The entry condition passes when the orchestrator has sufficient current
 authoring evidence for the selected task, through supported advertised resource

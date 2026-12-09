@@ -32,9 +32,11 @@ implementation gaps and open questions.
 - **Package isolation.** Repository-maintainer workflows, including the reviewer, its runner,
   its configuration and release tooling, appearing in the generated My CRM release or client
   packages.
-- **Public API version request gate.** A public API version created, bumped, replaced or split
-  without the human user's explicit request for that exact version change. Package release
-  numbers and authentication-envelope identifiers are not public API versions.
+- **Versioning rules.** Versioning is deterministic code: `tools/release.py version` advances only
+  the last component of the 0.0.x release version, and no code changes a public API contract
+  version. High risk is a code path that increments another version component, rewrites a version
+  outside that code, or creates, bumps, replaces or splits a public API contract version. Package
+  release numbers and authentication-envelope identifiers are not public API versions.
 - **Protected effects.** A change to credential trust, permission authority, tenant isolation or
   an incompatible public contract. Record each such effect under `protected_effects`. Changed
   filenames and broad authentication labels alone are outside this class.

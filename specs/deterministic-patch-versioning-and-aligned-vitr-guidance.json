@@ -1,0 +1,108 @@
+{
+  "acceptance": [
+    {
+      "criterion": "npm run release:version deterministically selects the current 0.0.x version when its patch exceeds fetched origin/main's patch; otherwise it selects the published patch plus one. Repeated execution preserves an already advanced version. Invalid or off-line versions are rejected before version files are changed.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The version command writes the selected release version consistently to package.json, both package-lock.json root version locations and the canonical plugin manifests, then invokes build:clients and reports generation failure as failure. Generated distributions agree with canonical sources. The existing advanced 0.0.68 candidate is preserved against the supplied published baseline.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Versioning guidance directs agents to the deterministic command before final committed-code testing and review. Reviewer and automation guidance preserve declared public API versions without an explicit-request exception. No public API contract version or authentication behavior changes.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Implementation guidance requires repairing discovered failures regardless of authorship within the specification flow; both maintainer skills remain identical between .agents and .claude.",
+      "id": "A4"
+    },
+    {
+      "criterion": "The two identified test fixtures use neutral reviewer names while retaining rejection of unsupported receipt kinds and identity-bearing evidence. Existing Vitr admission, product checks and package isolation remain intact.",
+      "id": "A5"
+    },
+    {
+      "criterion": "A focused version-command regression demonstrably fails against the pre-change implementation and passes with the fix.",
+      "id": "A6"
+    }
+  ],
+  "base": "aed578babd3cff19e689fe604f9278ab6270cd9b",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "tools/vitr-reviewer.md"
+  ],
+  "scope": [
+    "AGENTS.md",
+    "tools/release.py",
+    "tools/vitr-reviewer.md",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "plugins/my-crm/skills/my-crm-automation/SKILL.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/ship-it/SKILL.md",
+    "clients/**",
+    "tests/vitr-release.test.mjs",
+    "tests/vitr-removal.test.mjs",
+    "tests/privacy-native-provenance.test.mjs"
+  ],
+  "seal": "6a047a5858e60eacf0a56c70b14dc305122f1da01974526d52d8e030f78091b0",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-09T23:21:11Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A5",
+        "A6"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise deterministic patch selection, repeated execution, invalid versions, canonical version writes, generation invocation and failure propagation, unchanged release admission, unsupported receipt rejection and fail-before/pass-after reproduction.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify deterministic-version guidance and sequencing, repair guidance, mirrored maintainer skills, retained product checks and exclusion of maintainer tooling from packages.",
+      "target": "tests/vitr-removal.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Confirm neutral fixture naming preserves privacy rejection and repository-boundary behavior without granting reviewer metadata an exemption.",
+      "target": "tests/privacy-native-provenance.test.mjs"
+    }
+  ],
+  "title": "Deterministic patch versioning and aligned Vitr guidance",
+  "verdict": "APPROVED"
+}

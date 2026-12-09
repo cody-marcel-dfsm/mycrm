@@ -49,10 +49,10 @@ changes, which change no `[code]` path in `vitr.toml`, need no specification. Us
 ## 3. Build and commit
 
 Implement exactly the specification's scope. A change that will be released also
-advances the release version above published main's in `package.json`,
-`package-lock.json` and the canonical plugin manifests, with the clients regenerated
-by `npm run build:clients`, before the final test and review: version metadata is
-code. Commit each unit of work with the specification, ending the message with the
+advances the release version with `npm run release:version`, which moves only the last
+0.0.x component past published main's, writes `package.json`, `package-lock.json` and
+the canonical plugin manifests and regenerates the clients, before the final test and
+review: version metadata is code. Commit each unit of work with the specification, ending the message with the
 agent's `Co-Authored-By:` trailer. Never amend, reset or rewrite history; repairs are
 new commits.
 
@@ -68,6 +68,11 @@ product suite. `tools/vitr test` runs exactly the specification's tests on the
 committed code through the `node-complete` runner: a test passes only when it ran at
 least one test and every test passed. A bug fix shows its focused test failing before
 the fix and passing after.
+
+Fix everything you find broken while you validate and test, whoever last touched it
+(owner direction, Cody, 2026-12-09: "who touchs a file is irrlevent. If you discover
+something broken it should be fixed."). A failing test, check or file earns its repair
+in the same flow, with the specification that covers it.
 
 ## 5. Review
 

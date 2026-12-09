@@ -29,7 +29,7 @@ const build = `node -e "require('fs').appendFileSync('.vitr/checks.log','build\\
 async function writeVersions(fixture, version, { canonical = version, stale = null, generated = version, host = version, lock = version } = {}) {
   await fixture.write("package-lock.json", JSON.stringify({ name: "my-crm", version: lock, packages: { "": { version: lock } } }));
   await fixture.write("package.json", JSON.stringify({ name: "my-crm", version, scripts: {
-    test: check("test"), build, "check:release": check("check:release") } }, null, 2));
+    test: check("test"), build, "check:release": check("check:release"), "build:clients": check("build:clients") } }, null, 2));
   for (const manifest of [".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
     await fixture.write(`plugins/my-crm/${manifest}`, JSON.stringify({ name: "my-crm", version: manifest === stale ? "0.0.1" : canonical }));
   }
@@ -288,7 +288,7 @@ test("Vitr's receipt binds the candidate's code and needs its approving review r
     await refused(/Vitr receipt for this code is malformed/);
   }
   await r.clearReviews();
-  await r.approve(spec, commit, { receipt: { kind: "my-crm.oracle-approval/v2" } });
+  await r.approve(spec, commit, { receipt: { kind: "my-crm.reviewer-approval/v2" } });
   await refused(/No approved Vitr receipt/);
   await r.clearReviews();
   await r.approve(spec, commit, { approving: false });
@@ -503,4 +503,48 @@ test("the release tool's version copies are exactly this repository's versioned 
   const versioned = execFileSync("git", ["grep", "-l", `"version": "${version}"`, "HEAD", "--", "plugins", "clients"], { cwd: line, encoding: "utf8" })
     .split("\n").filter(Boolean).map(name => name.replace(/^HEAD:/, ""));
   assert.deepEqual([...paths].sort(), [...versioned].sort());
+});
+
+test("version advances only the last 0.0.x component past published main's and regenerates the clients", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t, { published: "0.0.5" });
+  const copies = ["package.json", "package-lock.json", ...[".bos-product.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]
+    .map(name => `plugins/my-crm/${name}`)];
+  const versions = async () => Promise.all(copies.map(async path => JSON.parse(await readFile(join(r.repo, path), "utf8")).version));
+  const advanced = await r.release(["version"]);
+  assert.equal(advanced.code, 0, advanced.output);
+  assert.deepEqual(advanced.record, { version: "0.0.6", published_version: "0.0.5" });
+  assert.deepEqual(await versions(), Array(copies.length).fill("0.0.6"));
+  assert.equal(JSON.parse(await readFile(join(r.repo, "package-lock.json"), "utf8")).packages[""].version, "0.0.6");
+  assert.deepEqual(await r.checks(), ["build:clients"], "the clients are regenerated from the canonical version");
+  // Deterministic: a version already past published main's stays as it is.
+  const again = await r.release(["version"]);
+  assert.deepEqual(again.record, { version: "0.0.6", published_version: "0.0.5" });
+  await writeVersions(r, "0.0.9");
+  assert.equal((await r.release(["version"])).record.version, "0.0.9");
+  // No path changes another component: a version off the 0.0.x line is refused and left untouched.
+  for (const version of ["0.1.0", "1.0.0"]) {
+    await writeVersions(r, version);
+    const refused = await r.release(["version"]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.output, /Versions stay on the 0\.0\.x line/);
+    assert.deepEqual(await versions(), Array(copies.length).fill(version));
+  }
+});
+
+test("the release tool's version code changes only the patch number and no code writes a public API contract version", async () => {
+  const program = "import json,sys\nsys.path.insert(0,sys.argv[1])\nimport release\nout=[release.next_version(c,p) for c,p in json.loads(sys.argv[2])]\n" +
+    "errors=[]\nfor c,p in json.loads(sys.argv[3]):\n  try: release.next_version(c,p)\n  except release.ReleaseError as e: errors.append(str(e))\nprint(json.dumps([out,len(errors)]))";
+  const [out, refused] = JSON.parse(execFileSync("python3", ["-B", "-I", "-c", program, join(line, "tools"),
+    JSON.stringify([["0.0.66", "0.0.66"], ["0.0.68", "0.0.66"], ["0.0.1", "0.0.9"], ["0.0.0", "0.0.0"]]),
+    JSON.stringify([["0.1.0", "0.0.66"], ["1.0.0", "0.0.66"], ["0.0.67", "0.1.0"], ["0.0.67", "1.0.0"]])], { encoding: "utf8" }));
+  assert.deepEqual(out, ["0.0.67", "0.0.68", "0.0.10", "0.0.1"]);
+  assert.equal(refused, 4);
+  const source = await readFile(join(line, "tools/release.py"), "utf8");
+  assert.doesNotMatch(source, /(?:major|minor)\s*\+\s*1|\{(?:major|minor) \+/, "no path increments the major or minor component");
+  const tracked = execFileSync("git", ["ls-files", "src", "scripts", "tools"], { cwd: line, encoding: "utf8" }).split("\n")
+    .filter(path => /\.(?:mjs|js|py)$/.test(path));
+  for (const path of tracked) {
+    const text = await readFile(join(line, path), "utf8");
+    assert.doesNotMatch(text, /(?:contract_version|api_?version)\s*(?:=(?!=)|:\s*[`'"][^`'"]*\$\{)|\/v\$\{|\bv\d+\s*\+\s*1/i, `${path} writes no public API contract version`);
+  }
 });
