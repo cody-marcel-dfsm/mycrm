@@ -29,10 +29,29 @@ saved logs that contain run identifiers.
 
 ## 2. Propose and obtain the sealed specification
 
-Read the original request (feedback item), its design, the task and the code. Write
-the proposal with **Problem**, **Cause** and **Recommended change** (at most three
-concise sentences each), naming the planned scope paths, change class and tests. A
-`feature` names its design and the test plan bound to it.
+**Design first.** Owner direction, Cody, 2026-12-09: "skills need to be updated so that
+proposals are written by first have read the design". Before writing the proposal, read
+every governing design, implementation and decision document for the change in full and
+hold it in context, then read the original request (feedback item), the task and the code.
+Write the proposal from those documents: name each document, point to the passages the
+change follows and say how the change fits them. When the work needs something the design
+does not cover, or the request and the design disagree, take it to Cody and propose once
+the design states the requirement. Routine implementation choices inside the design
+proceed as usual.
+
+**Organizations.** Cody, the same day: "which organizations will added or effected by a
+design change must be part of the spec." The proposal and its specification state the
+change's organization scope in three parts: the organizations it adds, the organizations
+it affects and the organization it is tested in, each as a tenant-neutral description or
+"none". The test organization is the one Cody designates, and its identity stays out of
+tracked files under Constitution Principle VIII. A new organization appears only when
+Cody's request names it. Organizations in seeds that serve as examples stay examples.
+Tests keep generated synthetic values.
+
+Write the proposal with **Problem**, **Cause** and **Recommended change** (at most three
+concise sentences each), naming the governing documents, the organization scope, the
+planned scope paths, change class and tests. A `feature` names its design and the test
+plan bound to it.
 
 ```sh
 tools/vitr propose Vault/tmp/<workflow>/proposal.md

@@ -55,6 +55,27 @@ copies identical, regenerate client packages from canonical sources with consist
 choose small focused tests that prove each acceptance criterion, and keep text plain and free of
 private paths.
 
+## Proposals follow the governing design
+
+Owner direction, Cody, 2026-12-09, after a reviewer sealed an ambiguous specification and then
+approved a proposal that conflicted with its design: "The oracle stamped an ambigous design
+specthen it approved a proposal in direct conflict that that requirement".
+
+- Assess each proposal against the substance of the governing design, implementation and
+  decision documents in the corpus. A proposal that conflicts with that design is `REJECTED`:
+  cite the document and passage by locator, name the conflicting requirement, and treat the
+  conflict as substantive even when the proposal's wording or vocabulary could be adjusted to fit.
+- Name a missing or ambiguous requirement in a design, proposal or specification as a finding,
+  with the acceptance check that resolves it, and resolve it before sealing. A missing
+  organization scope or a missing test organization is such a requirement.
+- Cody, the same day: "which organizations will added or effected by a design change must be
+  part of the spec." Seal a specification once it states its organization scope in three parts:
+  organizations added, organizations affected and the test organization, each as a
+  tenant-neutral description or "none". The test organization is the one Cody designates; a new
+  organization appears only when Cody's request names it; organizations in seeds that serve as
+  examples stay examples. Organization identities stay out of tracked files under Constitution
+  Principle VIII.
+
 ## The reviewer itself
 
 Vitr's own behavior is the owner's later design and is decided in Vitr's project, never

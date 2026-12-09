@@ -1,0 +1,94 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Implementation skill section 2 requires reading every governing design, implementation and decision document in full before writing the proposal. Proposals identify those documents, relevant passages and how the change conforms. Uncovered requirements and substantive request/design disagreements go to Cody for resolution before proposing; routine implementation choices require no new approval.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The implementation skill requires proposals and specifications to state organizations added, organizations affected and test organization separately, using tenant-neutral descriptions or explicit 'none'. Organization creation requires Cody's request naming it; examples confer no creation authority. When organization-based testing is required, use Cody's designated organization without retaining its identity. Generated synthetic tests remain required.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Reviewer instructions reject substantive conflicts with governing designs, identifying the conflicting requirement and relevant document passage by locator and privacy-safe description. Cosmetic rewording cannot resolve a substantive conflict. Missing or ambiguous requirements, including required organization scope or test designation, produce findings resolved before sealing. Explicit 'none' is valid where no organization is involved.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Reviewer instructions require every sealed specification to contain added, affected and test organization scope within the existing specification fields. For this change: organizations added: none; organizations affected: none directly, because this changes repository-maintainer instructions and release metadata; test organization: none, because validation uses local instruction assertions and generated synthetic values.",
+      "id": "A4"
+    },
+    {
+      "criterion": "The new rules attribute the supplied December 9 owner direction accurately, quote only supplied wording and distinguish implementation detail from direct quotation. They preserve existing privacy, repository boundaries, technical review, authentication delegation and release admission. No private corpus passages or real organization identities enter tracked instructions, specifications, tests or packages.",
+      "id": "A5"
+    },
+    {
+      "criterion": "The canonical implementation skill and Claude mirror remain byte-identical. All canonical release-version fields advance consistently to 0.0.64, and clients are regenerated using npm run build:clients. Generated differences are limited to the corresponding version metadata; maintainer skills and reviewer tooling remain excluded from product packages.",
+      "id": "A6"
+    },
+    {
+      "criterion": "Focused deterministic assertions in tests/vitr-removal.test.mjs independently cover design-read ordering, document and passage attribution, disagreement escalation, all three organization-scope categories, designation and example restrictions, reviewer rejection and ambiguity rules, accurate owner attribution, mirror parity and version consistency. The added regression assertions demonstrably fail against the pre-fix instructions and pass after the correction; existing assertions remain effective.",
+      "id": "A7"
+    }
+  ],
+  "base": "299993a71b3ea2f6bcbfbfb30f35e6b030674b05",
+  "change_class": "bug_fix",
+  "classifications": {
+    "api_version": "none",
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/design/supported-client-packaging.md",
+    "tools/vitr-reviewer.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    "tests/vitr-removal.test.mjs",
+    "scripts/build-clients.mjs",
+    "scripts/build-muse.mjs",
+    "vitr.toml"
+  ],
+  "scope": [
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    "tools/vitr-reviewer.md",
+    "tests/vitr-removal.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.bos-product.json",
+    "clients/"
+  ],
+  "seal": "67a113833100c668afcb7f43baf4e91b1e09132ea42e9bed652bfa2968ae25db",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-09T21:54:12Z",
+    "vitr": "0.1.0.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Reproduce the missing instruction requirements before the fix and verify each resulting rule, privacy constraint, mirror and release-version consistency through focused deterministic assertions. Existing product privacy, boundary, client-parity and release checks continue through the normal validation flow.",
+      "target": "tests/vitr-removal.test.mjs"
+    }
+  ],
+  "title": "Require design-first proposals and explicit organization scope",
+  "verdict": "APPROVED"
+}
