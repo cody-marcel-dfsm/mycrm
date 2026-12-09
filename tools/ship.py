@@ -63,6 +63,28 @@ def git(repo: Path, *args: str) -> str:
                           capture_output=True, text=True, timeout=600).stdout.strip()
 
 
+def resolve(host: str, port: int, deadline: float) -> list:
+    """Name resolution bounded by the absolute monotonic deadline.
+
+    getaddrinfo honours no socket timeout, so it runs on a daemon thread and the exchange stops
+    waiting for it at the deadline."""
+    found: dict = {}
+
+    def lookup():
+        try:
+            found["addresses"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as error:
+            found["error"] = error
+    worker = threading.Thread(target=lookup, daemon=True)
+    worker.start()
+    worker.join(max(0.0, deadline - time.monotonic()))
+    if worker.is_alive():
+        raise ShipError("Build service request deadline passed while resolving the host")
+    if "error" in found:
+        raise ShipError(f"Build service unreachable: {type(found['error']).__name__}")
+    return found["addresses"]
+
+
 class Client:
     def __init__(self, config: dict):
         if set(config) - {"endpoint", "certificate_sha256", "token"} or not all(
@@ -91,15 +113,19 @@ class Client:
 
     def request(self, path: str, body=None, headers=None, deadline: float | None = None) -> dict:
         """One authenticated exchange, ended outright at the absolute monotonic deadline when one is given."""
-        remaining = 600.0 if deadline is None else min(600.0, deadline - time.monotonic())
-        if remaining <= 0:
+        end = time.monotonic() + 600.0 if deadline is None else min(time.monotonic() + 600.0, deadline)
+        if end - time.monotonic() <= 0:
             raise ShipError("Build service request deadline passed before it started")
+        port = self.url.port or 443
+        addresses = resolve(self.url.hostname, port, end)
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            raise ShipError("Build service request deadline passed while resolving the host")
         # The pinned certificate is checked BEFORE the bearer token is sent, on every connection.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        connection = http.client.HTTPSConnection(self.url.hostname, self.url.port or 443, context=context,
-                                                 timeout=remaining)
+        connection = http.client.HTTPSConnection(self.url.hostname, port, context=context, timeout=remaining)
         # A socket timeout only bounds silence; the watchdog ends the whole exchange at the deadline,
         # however steadily the host keeps sending.
         # The transport is held here from connect onwards: a Connection: close response drops the
@@ -116,7 +142,23 @@ class Client:
         watchdog.daemon = True
         watchdog.start()
         try:
-            connection.connect()
+            # Connect to the resolved addresses, so the deadline covers resolution, connection and TLS.
+            raw = None
+            for family, kind, protocol, _name, address in addresses:
+                candidate = socket.socket(family, kind, protocol)
+                transport.append(candidate)
+                candidate.settimeout(max(0.001, end - time.monotonic()))
+                try:
+                    candidate.connect(address)
+                    raw = candidate
+                    break
+                except OSError:
+                    candidate.close()
+                    if time.monotonic() >= end:
+                        raise
+            if raw is None:
+                raise ConnectionError("no build service address accepted the connection")
+            connection.sock = context.wrap_socket(raw, server_hostname=self.url.hostname)
             transport.append(connection.sock)
             actual = hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest()
             if actual != self.config["certificate_sha256"]:

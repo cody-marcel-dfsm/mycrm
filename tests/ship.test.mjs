@@ -393,6 +393,27 @@ test("the observation deadline bounds a slow status read, and a late SUCCESS is 
   }
 });
 
+test("name resolution counts against the request deadline", { timeout: 60_000 }, async () => {
+  // getaddrinfo honours no socket timeout: a resolver that stalls must not hold the exchange past its deadline.
+  const program = [
+    "import socket, sys, time",
+    "sys.path.insert(0, sys.argv[1])",
+    "import ship",
+    "socket.getaddrinfo = lambda *args, **kwargs: time.sleep(5)",
+    "client = ship.Client({'endpoint': 'https://build.example.invalid', 'certificate_sha256': '0' * 64, 'token': 'synthetic'})",
+    "started = time.monotonic()",
+    "try:",
+    "    client.request('/v1/info', deadline=time.monotonic() + 0.3)",
+    "    print('returned')",
+    "except ship.ShipError as error:",
+    "    print(f'{time.monotonic() - started:.2f} {error}')",
+  ].join("\n");
+  const output = execFileSync("python3", ["-B", "-I", "-c", program, join(line, "tools")], { encoding: "utf8" }).trim();
+  const [elapsed, ...message] = output.split(" ");
+  assert.match(message.join(" "), /deadline passed while resolving the host/, output);
+  assert.ok(Number(elapsed) < 1, `the exchange ended at its deadline (${output})`);
+});
+
 test("resume returns the first verified terminal status without reading again", { timeout: 60_000 }, async t => {
   const r = await repository(t);
   await r.commit("b.txt", "b\n");
