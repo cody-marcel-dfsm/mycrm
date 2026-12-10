@@ -1,0 +1,107 @@
+{
+  "acceptance": [
+    {
+      "criterion": "History policy defines protected commits as those reachable from any remote-tracking ref or any tag, including local tags. After successful git fetch --all --tags, sync permits git rebase origin/main only when git rev-list origin/main..main and git rev-list main --not --remotes --tags identify the same commit set. Protected commits remain unchanged and published refs receive no non-fast-forward updates.",
+      "id": "A1"
+    },
+    {
+      "criterion": "AGENTS.md, both implementation-skill copies, both ship-it-skill copies, and the reviewer's Git history bullet consistently describe the guarded replay as the sole permitted history rewrite. Sync preserves working changes, retains ancestor checks, resolves conflicts within replayed commits, and creates no merge commits.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Executing the documented sync in synthetic temporary repositories replays multiple unprotected commits onto independently advanced origin/main in their original order, producing a linear history containing the fetched baseline.",
+      "id": "A3"
+    },
+    {
+      "criterion": "With independently advanced origin/main, a local commit protected separately by an origin release branch, a fetched tag, or a second remote's branch causes sync to stop before rebase, leaves main unchanged, and requires reporting the protected divergence as the concrete blocker.",
+      "id": "A4"
+    },
+    {
+      "criterion": "A replayed candidate reruns its specification tests and obtains its own completed Vitr review before shipping. Existing receipts remain unchanged and cover only their bound code. Release tooling and its lease-protected release-ref creation and verified fast-forward publication remain unchanged.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Canonical and mirrored skills remain identical; existing Vitr, privacy, boundary, contract, package-isolation, and version checks remain intact. npm run release:version alone updates release metadata and regenerated clients to the next eligible 0.0.x patch before final tests and review, without changing public API versions or product behavior.",
+      "id": "A6"
+    },
+    {
+      "criterion": "The focused regression fails against the original sync instructions and passes after the correction; the standing history assertion is updated to enforce protected history and the sole guarded replay exception.",
+      "id": "A7"
+    }
+  ],
+  "base": "7b4bd59ac3e397d9b2fccdc99498d123a56cc85d",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "tools/vitr-reviewer.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    ".claude/skills/ship-it/SKILL.md",
+    "tools/release.py",
+    "tests/vitr-removal.test.mjs",
+    "package.json",
+    "vitr.toml"
+  ],
+  "scope": [
+    "AGENTS.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    ".agents/skills/ship-it/SKILL.md",
+    ".claude/skills/ship-it/SKILL.md",
+    "tools/vitr-reviewer.md",
+    "tests/linear-replay-sync.test.mjs",
+    "tests/vitr-removal.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/**",
+    "clients/**"
+  ],
+  "seal": "280d5b67b5ecf7d464eb24fecd84d43bc9856050fb0bc4f45868c855f78e6be0",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T15:34:34Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A7"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Pin the documented guard, conflict handling, candidate revalidation, mirror parity, and preserved publication policy; execute the documented commands in synthetic repositories for ordered linear replay and each of the three protected-divergence cases. Establish fail-before/pass-after evidence.",
+      "target": "tests/linear-replay-sync.test.mjs"
+    },
+    {
+      "covers": [
+        "A2",
+        "A6",
+        "A7"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Replace the unconditional history prohibition with assertions for protected commits and guarded replay while retaining standing workflow, mirror, package-isolation, and consistent 0.0.x version checks.",
+      "target": "tests/vitr-removal.test.mjs"
+    }
+  ],
+  "title": "Guard canonical-main linear replay against protected commits",
+  "verdict": "APPROVED"
+}
