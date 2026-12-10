@@ -43,8 +43,8 @@ test("every copy of the instructions states the guarded linear replay and no mer
 
   const implementation = await read(".agents/skills/my-crm-implementation/SKILL.md");
   const block = syncBlock(implementation);
-  assert.match(block, /^git fetch --all --tags$/m);
-  assert.ok(block.includes(GUARD), "the guard compares the replay range with the unprotected commits");
+  assert.match(block, /^git fetch --all --tags &&$/m);
+  assert.ok(block.includes(`${GUARD} &&\ngit rebase origin/main`), "the guard compares the replay range with the unprotected commits and gates the replay");
   assert.match(block, /^git rebase origin\/main\b/m);
   assert.match(block, /^git merge-base --is-ancestor origin\/main HEAD\b/m);
   assert.ok(block.indexOf("git fetch --all --tags") < block.indexOf(GUARD) && block.indexOf(GUARD) < block.indexOf("git rebase origin/main"),
@@ -107,7 +107,8 @@ async function arrangement(t) {
   execFileSync("git", ["clone", "--quiet", join(root, "origin.git"), join(root, "other")], { env, stdio: "pipe" });
   const other = at("other");
   const advance = async () => { await commit(other, "other", "remote-advance"); other("push", "--quiet", "origin", "main"); };
-  const sync = block => spawnSync("sh", ["-e", "-c", block], { cwd: join(root, "line"), env, encoding: "utf8" });
+  // The block stops on its own, whatever the caller's shell options.
+  const sync = (block, options = []) => spawnSync("sh", [...options, "-c", block], { cwd: join(root, "line"), env, encoding: "utf8" });
   return { root, line: line_, commit: name => commit(line_, "line", name), advance, sync };
 }
 
@@ -130,17 +131,33 @@ for (const [label, protect] of [
   ["a fetched tag", async r => { r.line("tag", "0.0.9"); r.line("push", "--quiet", "origin", "0.0.9"); r.line("tag", "-d", "0.0.9"); }],
   ["a second remote's branch", async r => { r.line("remote", "add", "mirror", join(r.root, "mirror.git")); r.line("push", "--quiet", "mirror", "main:refs/heads/held"); }],
 ]) {
-  test(`the documented sync stops before rebasing when ${label} holds a commit to replay`, async t => {
-    const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
-    const r = await arrangement(t);
-    await r.commit("held");
-    await protect(r);
-    await r.advance();
-    const before = r.line("rev-parse", "main");
-    const result = r.sync(block);
-    assert.notEqual(result.status, 0, "the guard stops the sync");
-    assert.equal(r.line("rev-parse", "main"), before, "main is unchanged");
-    assert.equal(r.line("rev-list", "--merges", "--count", "main"), "0");
-    assert.equal(r.line("status", "--porcelain=v1"), "", "no replay in progress");
-  });
+  for (const options of [[], ["-e"]]) {
+    test(`the documented sync stops before rebasing when ${label} holds a commit to replay (sh ${options.join(" ") || "without -e"})`, async t => {
+      const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
+      const r = await arrangement(t);
+      await r.commit("held");
+      await protect(r);
+      await r.advance();
+      const before = r.line("rev-parse", "main");
+      const result = r.sync(block, options);
+      assert.notEqual(result.status, 0, "the sync reports failure");
+      assert.equal(r.line("rev-parse", "main"), before, "main is unchanged");
+      assert.equal(r.line("rev-list", "--merges", "--count", "main"), "0");
+      assert.equal(r.line("status", "--porcelain=v1"), "", "no replay in progress");
+    });
+  }
 }
+
+test("the documented sync stops before rebasing when the fetch fails", async t => {
+  const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
+  const r = await arrangement(t);
+  await r.commit("local");
+  await r.advance();
+  r.line("fetch", "--quiet", "origin");
+  await r.commit("after-fetch");
+  r.line("remote", "set-url", "origin", join(r.root, "missing.git"));
+  const before = r.line("rev-parse", "main");
+  const result = r.sync(block);
+  assert.notEqual(result.status, 0, "the sync reports failure");
+  assert.equal(r.line("rev-parse", "main"), before, "main is unchanged");
+});
