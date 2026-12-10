@@ -17,7 +17,7 @@
       "id": "A4"
     }
   ],
-  "base": "58520fb154a2c1b54d789dff6c7223261b58fb84",
+  "base": "fe674f06da5f3e22d0acf59f0449a484303a3816",
   "change_class": "deep_bug_fix",
   "classifications": {
     "authentication": "none",
@@ -34,8 +34,10 @@
     "Vault/decisions/0001-independent-native-plugin.md — Decision and Consequences",
     "Vault/docs/marketplace-prompt-acceptance.md — Explicit child model and effort — owner direction, 2026-12-10",
     "AGENTS.md — Review with Vitr, Versioning, and Validation delivery limits",
-    "vitr.toml — reviewer configuration"
+    "vitr.toml — reviewer configuration",
+    "Vault/docs/issues/2026-10-11-record-journey-display.md — historical context only"
   ],
+  "replaces": "c0845c7dbe21cb6d00b84448bbd30de98a85ecd0487577f6c89f46c40185056e",
   "scope": [
     "tools/vitr.pin",
     "vitr.toml",
@@ -48,16 +50,17 @@
     "tests/codex-child-model.test.mjs",
     "tests/marketplace-reviewer-host-client.test.mjs",
     "tests/vitr-removal.test.mjs",
+    "tests/vitr-release.test.mjs",
     "package.json",
     "package-lock.json",
     "plugins/",
     "clients/"
   ],
-  "seal": "c0845c7dbe21cb6d00b84448bbd30de98a85ecd0487577f6c89f46c40185056e",
+  "seal": "8ec591f5e0e11575dc40285bfa618978fdc859ec240f59402d4a0f3c81fbe5ec",
   "stamp": {
     "engine": "codex",
     "model": "gpt-6-luna",
-    "time": "2026-12-10T20:51:29Z",
+    "time": "2026-12-10T20:54:54Z",
     "vitr": "0.0.1.dev0"
   },
   "tests": [
@@ -97,6 +100,15 @@
       "layer": "unit",
       "purpose": "Verify Vitr integration and package/version boundaries.",
       "target": "tests/vitr-removal.test.mjs"
+    },
+    {
+      "covers": [
+        "A1"
+      ],
+      "id": "T5",
+      "layer": "unit",
+      "purpose": "Verify the pinned Vitr deterministic build check continues to gate release validation.",
+      "target": "tests/vitr-release.test.mjs"
     }
   ],
   "title": "Pin cheapest explicit Vitr reviewer and marketplace child model settings",
