@@ -1,0 +1,208 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Tests, helpers, scripts and tools create no temporary Git repositories, bare origins, clones or worktrees. Tests never mutate canonical Git state, including when inherited GIT_DIR points to it. Test Git writes occur only through fakes.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Affected Python and JavaScript Git calls use injectable runners. Production defaults preserve arguments, binary output, exit status and failure handling. Fakes reject unexpected calls without falling through to real Git mutations.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Shipment constructs its payload in memory from the canonical checkout without creating refs or another repository. Its bundle advertises refs/heads/candidate at the ticket's exact commit, contains the required reachable objects, and preserves host-base-parent exclusion and complete-bundle fallback.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Shipment preserves ticket-before-upload durability, metadata and result binding, status-first resume, 404-only resubmission, terminal-status handling, certificate pinning, token protection and request deadlines.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Converted release tests preserve advancing 0.0.x versions, generated-manifest consistency, candidate-code receipt validation, newest matching receipt selection, product checks, destination binding, exact CI selection, lease-protected publication, concurrent-ref refusal and publication read-back.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Privacy, boundary and published-package checks preserve production CLI behavior and rejection of tracked tooling-state violations, identity violations, forbidden dependencies, symlinks, package additions, omissions, modified bytes and invalid generated manifests. Only the existing checkout-root untracked .vitr exemption applies.",
+      "id": "A6"
+    },
+    {
+      "criterion": "The documented linear-replay command block executes against a recording fake: fetch precedes protection comparison; only an equal, successful comparison permits rebase; fetch failure, protected divergence or rebase failure prevents subsequent success checks.",
+      "id": "A7"
+    },
+    {
+      "criterion": "Vitr integration, CI-range and build-arrangement tests retain behavioral assertions for policy refusal, configuration, specification validation, nonempty passing tests, failing tests, unknown ranges and unavailable writable state, without synthetic repositories or changes to Vitr itself.",
+      "id": "A8"
+    },
+    {
+      "criterion": "A regression guard detects executable Git repository creation in tests, helpers, scripts and tools. Positive and negative cases distinguish forbidden invocations from harmless text, and repository history supplies actual fail-before/pass-after coverage.",
+      "id": "A9"
+    },
+    {
+      "criterion": "The deterministic release-version command advances package metadata on 0.0.x and regenerates consistent clients. Maintainer runners, fakes, workspaces and release tools remain outside product packages. Public API versions and BOS authentication behavior remain unchanged.",
+      "id": "A10"
+    },
+    {
+      "criterion": "tools/vitr.pin and its integration assertion name 0e67deeb7b2b982f0a55f63e58c65f8da024ad53, and installed distribution provenance matches that commit. Actual tools/vitr check and tools/vitr test runs execute nonempty selected tests without initializing candidate repositories or changing canonical Git state, including under the read-only build arrangement.",
+      "id": "A11"
+    },
+    {
+      "criterion": "Test working files reside only under the checkout's Git-ignored root .vitr/work/<workflow>/ and are removed after each test, including failures. Files use .txt, .md or .json except wrapper stand-in executables and copied wrapper/runner files, and privacy fixtures whose tested formats require .log, .ndjson, .jsonl, .stdout.log or .stderr.log. Tests require no pre-existing private Vault content and create no working files in system temporary directories. Concurrent scans do not traverse these workspaces, and tools/vitr installation cleanup does not remove them.",
+      "id": "A12"
+    }
+  ],
+  "base": "39b248cde51ad33e3fb0eb8c9e650e9c6eee95d6",
+  "change_class": "deep_bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Internal injectable Git-runner requests and results supporting text, binary output and exit status",
+    "In-process synthetic Git responses and recorded command calls",
+    "In-memory Git bundle and upload payload bytes",
+    "Test-local workspace paths and cleanup registrations"
+  ],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/design/project-build-integration.md"
+  ],
+  "replaces": "75fcf4821bbb21b0cb146d1a1741dcc81ce00d283b535f37cf2b3e7c90f64a5b",
+  "scope": [
+    "tools/release.py",
+    "tools/ship.py",
+    "tools/vitr.pin",
+    "scripts/check-privacy.mjs",
+    "scripts/check-boundary.mjs",
+    "scripts/marketplace-published-package.mjs",
+    "tests/",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/"
+  ],
+  "seal": "35b3a5fc63bbe8abdd66e6de93dbb445be4cebb5257ec70bd04fd170b40ddde8",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T16:31:15Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A9",
+        "A12"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise detection boundaries and historical fail-before reproduction; inspect converted sources, enforce workspace placement and permitted exceptions, and verify cleanup.",
+      "target": "tests/no-temporary-repositories.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A10",
+        "A12"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Exercise shipment through injected Git responses, preserve transport and resume safeguards, independently validate complete and prerequisite-bearing bundles using read-only canonical Git, and verify fixture cleanup.",
+      "target": "tests/ship.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A5",
+        "A10",
+        "A12"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Exercise actual release functions with controlled Git, npm and external responses, covering receipts, deterministic versions, publication guards, races, exact arguments and workspace cleanup.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A7"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Execute the documented sync block against a recording fake and verify ordering and short-circuit behavior.",
+      "target": "tests/linear-replay-sync.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A6",
+        "A12"
+      ],
+      "id": "T5",
+      "layer": "unit",
+      "purpose": "Exercise actual scanners with injected Git responses and isolated synthetic format fixtures, preserving root-only exemptions and rejection behavior while verifying concurrent scan isolation and cleanup.",
+      "target": "tests/privacy-native-provenance.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A6",
+        "A12"
+      ],
+      "id": "T6",
+      "layer": "unit",
+      "purpose": "Verify package provenance and generated inventory against injected committed bytes, retaining tampering and containment failures and workspace cleanup.",
+      "target": "tests/marketplace-publication.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A8",
+        "A11",
+        "A12"
+      ],
+      "id": "T7",
+      "layer": "unit",
+      "purpose": "Verify pin and installed provenance, wrapper and policy behavior, actual nonempty Vitr test execution, and cleanup of wrapper fixtures with required filenames.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A8",
+        "A12"
+      ],
+      "id": "T8",
+      "layer": "unit",
+      "purpose": "Preserve CI command selection and actual ci-base branch, ancestry and malformed-input behavior using scripted Git responses and isolated workspaces.",
+      "target": "tests/vitr-ci.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A8",
+        "A11",
+        "A12"
+      ],
+      "id": "T9",
+      "layer": "unit",
+      "purpose": "Run the pinned deterministic gate against a nonempty specification range with authored source read-only, Vault initially empty and isolated writable tooling state. Preserve passing, failing and unwritable-state cases, verify canonical Git state remains unchanged, and clean scratch outputs.",
+      "target": "tests/build-project.test.mjs"
+    }
+  ],
+  "title": "Remove temporary Git repositories and isolate test workspaces",
+  "verdict": "APPROVED"
+}
