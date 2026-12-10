@@ -35,8 +35,11 @@ function decodedAuditContent(content) {
 // A Git checkout's own Vitr state at its root (installation, runs, receipts) is ignored local
 // tooling, not source: the scan skips it, except files Git tracks there. A .vitr folder
 // anywhere else, or at the root of a folder that is not its checkout's root, is scanned.
-function localVitrState(root) {
-  const git = (...args) => spawnSync("git", ["-C", root, ...args], {encoding: "utf8"});
+// Git is read through one runner, (root, args) => {status, stdout}; tests inject a fake.
+export const realGit = (root, args) => spawnSync("git", ["-C", root, ...args], {encoding: "utf8"});
+
+function localVitrState(root, runner) {
+  const git = (...args) => runner(root, args);
   const top = git("rev-parse", "--show-toplevel");
   if (top.status !== 0 || realpathSync(top.stdout.trim()) !== realpathSync(root)) return {skip: null, tracked: []};
   const listed = git("ls-files", "-z", "--", ".vitr");
@@ -69,14 +72,14 @@ async function externalDenylist(environmentName) {
   return content.split(/\r?\n/u).map((value) => value.trim()).filter((value) => value && !value.startsWith("#"));
 }
 
-export async function checkPrivacy({root = repositoryRoot, includeDist = false, denylistValues} = {}) {
+export async function checkPrivacy({root = repositoryRoot, includeDist = false, denylistValues, git = realGit} = {}) {
   const policy = await readJson(policyFile);
   const allowedDomains = new Set(policy.allowed_email_domains.map((value) => value.toLowerCase()));
   const patterns = policy.forbidden_value_patterns.map(({id, pattern}) => ({id, regex: new RegExp(pattern, "gu")}));
   const evidencePatterns = policy.forbidden_evidence_patterns.map(({id, pattern}) => ({id, regex: new RegExp(pattern, "gu")}));
   const denylist = denylistValues ?? await externalDenylist(policy.external_denylist_environment);
   const failures = [];
-  const state = localVitrState(root);
+  const state = localVitrState(root, git);
   const files = await walk(root, {includeDist, skip: state.skip});
   for (const file of state.tracked) {
     if ((await lstat(file)).isSymbolicLink()) throw new Error(`${path.relative(repositoryRoot, file)} is a symbolic link and cannot be privacy-audited`);
