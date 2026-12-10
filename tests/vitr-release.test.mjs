@@ -129,10 +129,12 @@ def candidate(config, commit):
     folder.mkdir(exist_ok=True)
     return folder
 steps._candidate_copy = candidate
-def run_tests(config, document, commit, folder, context, uncommitted):
+# A check runs each distinct target once and records each specification from those outcomes.
+steps._run_targets = lambda config, commit, folder, targets: {target: {"outcome": "passed"} for target in targets}
+def record_tests(config, document, commit, outcomes, seconds, context, uncommitted):
     ran.append(document["seal"])
     return {"verdict": "APPROVED"}
-steps._run_tests = run_tests
+steps._record_tests = record_tests
 result = steps.check(c, state["base"], "build")
 result["ran"] = ran
 print(json.dumps(result))
