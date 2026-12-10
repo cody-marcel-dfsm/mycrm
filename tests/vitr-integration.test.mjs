@@ -9,6 +9,7 @@ import { workspace } from "./helpers/fake-git.mjs";
 import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
 const PIN = "d805424b87a45aa97eac9e0de188d9f1771a0051";
+const realPython = execFileSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).trim();
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
 
@@ -22,6 +23,8 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
   assert.match(wrapper, /read_text\("direct_url\.json"\)/);
   assert.match(wrapper, /mycrm_vitr_node_runner\.py/);
   assert.match(wrapper, /TMPDIR="\$ROOT\/\.vitr\/tmp"/);
+  assert.match(wrapper, /exec 9>>"\$ROOT\/\.vitr\/install\.lock"/);
+  assert.match(wrapper, /fcntl\.flock\(9, fcntl\.LOCK_EX\)/);
   assert.match(wrapper, /exec "\$venv\/bin\/vitr" -C "\$ROOT" "\$@"/);
   assert.match(await read(".gitignore"), /^\.vitr\/$/m);
   ensureVitr();
@@ -52,7 +55,8 @@ async function scratchWrapper(t) {
 
 test("a failed venv creation or installation exits unsuccessfully with a plain diagnostic", async t => {
   const w = await scratchWrapper(t);
-  await w.script(join(w.root, "bin/python3"), "exit 1\n");
+  // The stand-in fails venv creation and hands every other call, the install lock's, to the real python3.
+  await w.script(join(w.root, "bin/python3"), `[ "$1" = "-m" ] && exit 1\nexec "${realPython}" "$@"\n`);
   let result = w.runWrapper("--version");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /tools\/vitr: could not create .*\.vitr\/venv/);
@@ -112,6 +116,38 @@ test("a matching marker over another installed revision reinstalls the pin, and 
     env: { ...process.env, PATH: `${join(w.root, "bin")}:/usr/bin:/bin`, FAIL: "1" } });
   assert.equal(failed.status, 1);
   assert.equal(await readFile(join(w.root, ".vitr/venv/pin"), "utf8"), `${w.stamp}\n`, "a failed installation leaves the marker unchanged");
+});
+
+test("concurrent first runs of a new pin install it once and every caller then runs Vitr", async t => {
+  const w = await scratchWrapper(t);
+  const log = join(w.root, "install.log"), busy = join(w.root, "installing"), installed = join(w.root, "installed");
+  // The venv's stand-in python answers provenance reads from the installed record. Its pip refuses to start
+  // while another pip holds the busy marker (noclobber creation), logs itself and records the pinned install.
+  const venvPython = `if [ "$1" = "-c" ]; then cat "${installed}" 2>/dev/null; exit 0; fi\n` +
+    `( set -C; : > "${busy}" ) 2>/dev/null || { echo overlapping install >&2; exit 1; }\n` +
+    `echo pip >> "${log}"\necho ${PIN} > "${installed}"\nrm "${busy}"\n`;
+  // PATH python3 creates the stand-in venv and hands every other call, the install lock's, to the real python3.
+  await w.script(join(w.root, "bin/python3"),
+    `if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then\n  echo venv >> "${log}"\n  mkdir -p "$3/bin"\n` +
+    `  cat > "$3/bin/python" <<'PY'\n#!/bin/sh\n${venvPython}PY\n` +
+    `  printf '#!/bin/sh\\necho "vitr ran $*"\\n' > "$3/bin/vitr"\n  chmod 755 "$3/bin/python" "$3/bin/vitr"\n  exit 0\nfi\n` +
+    `exec "${realPython}" "$@"\n`);
+  const { spawn } = await import("node:child_process");
+  const run = () => new Promise(resolve => {
+    const child = spawn(join(w.root, "tools/vitr"), ["--version"], { env: { ...process.env, PATH: `${join(w.root, "bin")}:/usr/bin:/bin` } });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("close", status => resolve({ status, stdout, stderr }));
+  });
+  const results = await Promise.all(Array.from({ length: 8 }, run));
+  for (const result of results) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, `vitr ran -C ${w.root} --version\n`);
+  }
+  assert.deepEqual((await readFile(log, "utf8")).split("\n").filter(Boolean), ["venv", "pip"], "one venv and one install serve every caller");
+  assert.equal(results.filter(result => /vitr installed at/.test(result.stderr)).length, 1);
+  assert.equal(await readFile(join(w.root, ".vitr/venv/pin"), "utf8"), `${w.stamp}\n`);
 });
 
 test("vitr.toml names the private corpus, the code, the runner and a deterministic build", () => {
