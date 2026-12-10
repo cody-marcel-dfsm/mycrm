@@ -113,6 +113,10 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   // The release version stays on 0.0.x and every canonical and generated manifest carries the package's version.
   const version = JSON.parse(await read("package.json")).version;
   assert.match(version, /^0\.0\.\d+$/);
+  // The patch number advances past the published baseline this specification recorded (0.0.70 at its base commit).
+  const { base } = JSON.parse(await read("specs/require-api-and-mcp-discovery-first-in-implementation-propos.json"));
+  const published = JSON.parse(execFileSync("git", ["show", `${base}:package.json`], { cwd: line, encoding: "utf8" })).version;
+  assert.ok(Number(version.split(".")[2]) > Number(published.split(".")[2]), `${version} advances past published ${published}`);
   const lock = JSON.parse(await read("package-lock.json"));
   assert.equal(lock.version, version);
   assert.equal(lock.packages[""].version, version);
