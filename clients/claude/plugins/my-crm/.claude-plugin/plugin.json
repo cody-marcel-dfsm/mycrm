@@ -1,7 +1,7 @@
 {
   "name": "my-crm",
   "description": "Understand CRM records and next actions through BOS; ad hoc dynamic workflows require live BOS contracts",
-  "version": "0.0.69",
+  "version": "0.0.70",
   "author": {
     "name": "Infinite State Machines LLC",
     "url": "https://dfsm.ai"
