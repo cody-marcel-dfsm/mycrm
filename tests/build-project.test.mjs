@@ -197,7 +197,7 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   const alternates = await readFile(path.join(line, ".git/objects/info/alternates"), "utf8").catch(() => "");
   for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
   const head = (await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim();
-  const status = (await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout;
+  const status = (await exec("git", ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout;
   const release = ["npm", "run", "--silent", "release:check"];
 
   const passing = await arranged(line, OUTPUTS, release, {venv, extra});
@@ -211,7 +211,7 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   for (const spec of result.specs) assert.equal(spec.test, "APPROVED", spec.path);
   assert.doesNotMatch(passing.output, /EROFS|EACCES/);
   assert.equal((await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim(), head);
-  assert.equal((await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, status, "authored content unchanged");
+  assert.equal((await exec("git", ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, status, "authored content unchanged");
 
   // An unknown range base fails rather than checking nothing.
   const unknown = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "check", "--base", "0".repeat(40), "--context", "build"], {venv, extra});
@@ -237,7 +237,7 @@ test("the gate runs and records a nonempty specification range's tests and fails
   const venv = path.join(line, ".vitr/venv"), installed = await realpath(venv), extra = [[installed, installed]];
   const alternates = await readFile(path.join(line, ".git/objects/info/alternates"), "utf8").catch(() => "");
   for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
-  const status = await git("status", "--porcelain=v1", "--untracked-files=all");
+  const status = await git("--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all");
   const gate = [path.join(line, "tools/vitr"), "check", "--base", base, "--context", "build"];
 
   const passing = await arranged(line, [".vitr"], gate, {venv, extra});
@@ -263,5 +263,5 @@ test("the gate runs and records a nonempty specification range's tests and fails
   assert.notEqual(failing.code, 0, failing.output.slice(-2000));
   assert.equal(JSON.parse(failing.stdout).verdict, "REJECTED");
   assert.equal(await git("rev-parse", "HEAD"), head);
-  assert.equal(await git("status", "--porcelain=v1", "--untracked-files=all"), status, "the one checkout is unchanged");
+  assert.equal(await git("--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"), status, "the one checkout is unchanged");
 });

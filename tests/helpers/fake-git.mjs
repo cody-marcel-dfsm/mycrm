@@ -1,7 +1,7 @@
 // Builds the in-memory repository tests/helpers/fake_git.py serves to tools/release.py, and runs
 // the release tool against it. Commits are plain objects with deterministic ids; nothing here
 // creates a Git repository or runs git. Working files live under this checkout's Git-ignored
-// Vault/tmp/<workflow>/ as .json files only, removed when the test ends.
+// root .vitr/tmp/<workflow>/ as .json files only, removed when the test ends.
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -14,18 +14,11 @@ export const line = fileURLToPath(new URL("../../", import.meta.url)).replace(/\
 const HARNESS = join(line, "tests/helpers/fake_git.py");
 const NON_CODE = ["README.md", "LICENSE", "NOTICE"];
 
-// A fresh folder under Vault/tmp/<workflow>/, removed after the test.
+// A fresh folder for a test's working files, removed after the test: the checkout's root
+// .vitr/tmp/<workflow>/, Git-ignored local tooling state. Other test files run the privacy and
+// boundary scans over this checkout while tests run; those scans read Vault/tmp, where a fixture's
+// identity-shaped values, links or a file removed mid-scan fail them, and skip the root .vitr.
 export async function workspace(t, workflow) {
-  const dir = join(line, "Vault/tmp", workflow, randomBytes(8).toString("hex"));
-  await mkdir(dir, { recursive: true });
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  return dir;
-}
-
-// A fresh folder for working files that hold identity-shaped values, symbolic links or Vitr state,
-// which the privacy scan of this checkout must never meet while other test files run it: the
-// checkout's own root .vitr/tmp/<workflow>/, Git-ignored local tooling state that scan skips.
-export async function stateWorkspace(t, workflow) {
   const dir = join(line, ".vitr/tmp", workflow, randomBytes(8).toString("hex"));
   await mkdir(dir, { recursive: true });
   t.after(() => rm(dir, { recursive: true, force: true }));
