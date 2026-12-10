@@ -17,7 +17,7 @@
       "id": "A4"
     }
   ],
-  "base": "fe674f06da5f3e22d0acf59f0449a484303a3816",
+  "base": "1634a48497afe0681772601d736671559fd11cf2",
   "change_class": "deep_bug_fix",
   "classifications": {
     "authentication": "none",
@@ -37,7 +37,7 @@
     "vitr.toml — reviewer configuration",
     "Vault/docs/issues/2026-10-11-record-journey-display.md — historical context only"
   ],
-  "replaces": "c0845c7dbe21cb6d00b84448bbd30de98a85ecd0487577f6c89f46c40185056e",
+  "replaces": "8ec591f5e0e11575dc40285bfa618978fdc859ec240f59402d4a0f3c81fbe5ec",
   "scope": [
     "tools/vitr.pin",
     "vitr.toml",
@@ -51,16 +51,17 @@
     "tests/marketplace-reviewer-host-client.test.mjs",
     "tests/vitr-removal.test.mjs",
     "tests/vitr-release.test.mjs",
+    "tests/build-project.test.mjs",
     "package.json",
     "package-lock.json",
     "plugins/",
     "clients/"
   ],
-  "seal": "8ec591f5e0e11575dc40285bfa618978fdc859ec240f59402d4a0f3c81fbe5ec",
+  "seal": "a14dd9260171f68943571e214d758b6f37f3b5e04b8a5a23b4bab800f68735cf",
   "stamp": {
     "engine": "codex",
     "model": "gpt-6-luna",
-    "time": "2026-12-10T20:54:54Z",
+    "time": "2026-12-10T20:59:46Z",
     "vitr": "0.0.1.dev0"
   },
   "tests": [
@@ -109,6 +110,15 @@
       "layer": "unit",
       "purpose": "Verify the pinned Vitr deterministic build check continues to gate release validation.",
       "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A1"
+      ],
+      "id": "T6",
+      "layer": "unit",
+      "purpose": "Verify replaced specification entries run no tests and surviving range tips match changed specifications.",
+      "target": "tests/build-project.test.mjs"
     }
   ],
   "title": "Pin cheapest explicit Vitr reviewer and marketplace child model settings",

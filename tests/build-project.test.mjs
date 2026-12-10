@@ -264,7 +264,11 @@ test("the gate runs and records a nonempty specification range's tests and fails
   assert.equal(result.class, "deterministic");
   assert.equal(result.verdict, "APPROVED");
   assert.equal(result.commit, head);
-  assert.deepEqual(result.specs.map(({path: name, seal, test: outcome}) => [name, seal, outcome]).sort(), expected.sort());
+  // A specification revised in place within the range lists its replaced predecessor, which Vitr
+  // resolves from committed ancestry and never tests; each surviving tip runs its tests.
+  const replaced = result.specs.filter((entry) => "replaced_by" in entry);
+  for (const entry of replaced) assert.equal(entry.test ?? null, null, `${entry.path}: a replaced version runs no tests`);
+  assert.deepEqual(result.specs.filter((entry) => !("replaced_by" in entry)).map(({path: name, seal, test: outcome}) => [name, seal, outcome]).sort(), expected.sort());
   const recorded = Object.entries(passing.outputs[".vitr"]).filter(([name]) => name.startsWith("tests/") && name.endsWith(".json"));
   assert.equal(recorded.length, changed.length, "the gate recorded each specification's test run");
   for (const [name, text] of recorded) {
