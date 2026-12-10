@@ -7,7 +7,7 @@ import test from "node:test";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
 
-import {PASSING, syntheticRepository} from "./helpers/vitr-fixture.mjs";
+import {workspace} from "./helpers/fake-git.mjs";
 
 const root = new URL("../", import.meta.url);
 const definition = JSON.parse(await readFile(new URL("build-project.json", root), "utf8"));
@@ -103,10 +103,13 @@ const NESTED = "MYCRM_HOST_ARRANGEMENT", BWRAP = "/usr/bin/bwrap", OUTPUTS = [".
 const exec = promisify(execFile);
 const present = (file) => access(file).then(() => true, () => false);
 
+// Git's one read here, `check-ignore`, through a runner (args, cwd) => succeeded; tests inject a fake.
+const realGit = (args, cwd) => exec("git", args, {cwd}).then(() => true, () => false);
+
 // As the host does, a missing output folder is created first, and only outside tracked source.
-async function ensureOutput(line, name) {
+async function ensureOutput(line, name, git = realGit) {
   if (await present(path.join(line, name))) return false;
-  const ignored = await exec("git", ["check-ignore", "-q", "--", `${name}/`], {cwd: line}).then(() => true, () => false);
+  const ignored = await git(["check-ignore", "-q", "--", `${name}/`], line);
   if (!(name.startsWith(".git/") || ignored)) throw new Error(`Output folder is tracked source: ${name}`);
   await mkdir(path.join(line, name), {recursive: true});
   return true;
@@ -119,12 +122,15 @@ async function files(directory) {
 }
 
 // Runs argv in the arrangement with only `writable` mounted writable; returns its outputs.
-async function arranged(line, writable, argv, {venv = null, extra = []} = {}) {
-  const scratch = await mkdtemp(path.join(os.tmpdir(), "mycrm-host-"));
+async function arranged(line, writable, argv, {venv = null, extra = [], git = realGit, env = {}} = {}) {
+  // Scratch output folders live under this checkout's Git-ignored Vault/tmp/build-project/.
+  const parent = path.join(fileURLToPath(root), "Vault/tmp/build-project");
+  await mkdir(parent, {recursive: true});
+  const scratch = await mkdtemp(path.join(parent, "host-"));
   try {
     const binds = [], own = {};
     for (const name of writable) {
-      await ensureOutput(line, name);
+      await ensureOutput(line, name, git);
       own[name] = path.join(scratch, name.replace(/\//g, "_"));
       await mkdir(own[name]);
       binds.push("--bind", own[name], path.join(line, name));
@@ -140,6 +146,7 @@ async function arranged(line, writable, argv, {venv = null, extra = []} = {}) {
       "--ro-bind", runtime, runtime, "--ro-bind", line, line, ...mask, ...binds, ...pinned,
       "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
       "--setenv", "PATH", process.env.PATH, "--setenv", "HOME", "/tmp/home", "--setenv", NESTED, "1",
+      ...Object.entries(env).flatMap(([name, value]) => ["--setenv", name, value]),
       "--chdir", line, "--", ...argv
     ];
     const result = await exec(BWRAP, sandbox, {maxBuffer: 64 * 1024 * 1024}).catch((error) => error);
@@ -153,20 +160,28 @@ async function arranged(line, writable, argv, {venv = null, extra = []} = {}) {
 test("output mounts land on folders the checkout does not have yet, and authored files stay immutable", {timeout: 60_000}, async (t) => {
   if (process.env[NESTED] === "1") return;
   await access(BWRAP).catch(() => assert.fail("The host arrangement needs bubblewrap at " + BWRAP));
-  // A synthetic fixture repository, not a copy of this line: neither output folder exists yet.
-  const line = await mkdtemp(path.join(os.tmpdir(), "mycrm-fixture-"));
-  t.after(() => rm(line, {recursive: true, force: true}));
-  await exec("git", ["init", "--quiet", line]);
+  // A plain fixture folder, not a copy of this line: neither output folder exists yet. Git's one
+  // read, check-ignore, answers from its .gitignore in-process; no repository is created.
+  const line = await workspace(t, "build-project");
   await writeFile(path.join(line, ".gitignore"), "dist/\n.vitr/\n");
   await writeFile(path.join(line, "README.md"), "authored\n");
+  const calls = [];
+  const git = async (args, cwd) => {
+    calls.push(args);
+    assert.equal(cwd, line);
+    assert.deepEqual(args.slice(0, 3), ["check-ignore", "-q", "--"], `unexpected git ${args.join(" ")}`);
+    const ignore = (await readFile(path.join(line, ".gitignore"), "utf8")).split("\n").filter(Boolean);
+    return ignore.includes(args[3]);
+  };
   for (const name of OUTPUTS) assert.equal(await present(path.join(line, name)), false, `${name} starts absent`);
-  await assert.rejects(ensureOutput(line, "src"), /tracked source/);
+  await assert.rejects(ensureOutput(line, "src", git), /tracked source/);
   const probe = "echo built > dist/probe && echo recorded > .vitr/probe && if echo changed > README.md; then exit 9; fi";
-  const {code, output, outputs} = await arranged(line, OUTPUTS, ["/bin/sh", "-c", probe]);
+  const {code, output, outputs} = await arranged(line, OUTPUTS, ["/bin/sh", "-c", probe], {git});
   assert.equal(code, 0, output);
   assert.deepEqual(outputs, {".vitr": {probe: "recorded\n"}, dist: {probe: "built\n"}});
   assert.equal(await readFile(path.join(line, "README.md"), "utf8"), "authored\n");
   for (const name of OUTPUTS) assert.deepEqual(await readdir(path.join(line, name)), [], `${name} kept nothing in the checkout`);
+  assert.deepEqual(calls, [["check-ignore", "-q", "--", "src/"], ["check-ignore", "-q", "--", ".vitr/"], ["check-ignore", "-q", "--", "dist/"]]);
 });
 
 test("release:check runs Vitr's deterministic gate with authored source read-only and fails closed", {timeout: 600_000}, async () => {
@@ -206,43 +221,47 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   assert.equal(model.code, 4, model.output.slice(-2000));
 });
 
-test("the gate runs and records a nonempty specification range's tests and fails closed without writable state", {timeout: 300_000}, async (t) => {
+test("the gate runs and records a nonempty specification range's tests and fails closed without writable state", {timeout: 600_000}, async () => {
   if (process.env[NESTED] === "1") return;
   await access(BWRAP).catch(() => assert.fail("The host arrangement needs bubblewrap at " + BWRAP));
   const line = fileURLToPath(root).replace(/\/$/, "");
-  // A controlled range: one sealed specification whose one test must run, in a synthetic line.
-  const fixture = await syntheticRepository(t, "mycrm-gate-");
-  await fixture.write("source.mjs", "export default true;\n");
-  await fixture.write("tests/fixed.test.mjs", PASSING);
-  const spec = await fixture.seal("specs/fixed.json", {});
-  const head = fixture.commit("fix");
-  // The fixture's tools/vitr runs this line's installed Vitr, mounted read-only where it lives.
-  // .vitr/venv is the installation itself in a checkout and a link to it in a candidate copy; bind
-  // the folder that holds it and the installation's real location, never a mount onto the link.
-  const state = path.join(line, ".vitr"), installed = await realpath(path.join(state, "venv"));
-  const extra = [[state, state], [installed, installed]];
-  const gate = [path.join(fixture.repo, "tools/vitr"), "check", "--base", fixture.base, "--context", "build"];
+  // A controlled, nonempty range of the one checkout, read only: from just before the newest
+  // commit that changed a specification to HEAD. Every specification it changed must run its tests.
+  const git = async (...args) => (await exec("git", args, {cwd: line})).stdout.trim();
+  const latest = await git("log", "-1", "--format=%H", "--", "specs/");
+  const base = await git("rev-parse", `${latest}^`), head = await git("rev-parse", "HEAD");
+  const changed = (await git("diff", "--name-only", "--diff-filter=AM", base, head, "--", "specs/")).split("\n").filter(Boolean);
+  assert.ok(changed.length > 0, "the range changes a specification");
+  const expected = await Promise.all(changed.map(async (name) => [name, JSON.parse(await git("show", `${head}:${name}`)).seal, "APPROVED"]));
+  await exec(path.join(line, "tools/vitr"), ["--version"]);
+  const venv = path.join(line, ".vitr/venv"), installed = await realpath(venv), extra = [[installed, installed]];
+  const alternates = await readFile(path.join(line, ".git/objects/info/alternates"), "utf8").catch(() => "");
+  for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
+  const status = await git("status", "--porcelain=v1", "--untracked-files=all");
+  const gate = [path.join(line, "tools/vitr"), "check", "--base", base, "--context", "build"];
 
-  const passing = await arranged(fixture.repo, [".vitr"], gate, {extra});
+  const passing = await arranged(line, [".vitr"], gate, {venv, extra});
   assert.equal(passing.code, 0, passing.output.slice(-4000));
   const result = JSON.parse(passing.stdout);
   assert.equal(result.class, "deterministic");
   assert.equal(result.verdict, "APPROVED");
   assert.equal(result.commit, head);
-  assert.deepEqual(result.specs.map(({path: name, seal, test: outcome}) => [name, seal, outcome]), [["specs/fixed.json", spec.seal, "APPROVED"]]);
+  assert.deepEqual(result.specs.map(({path: name, seal, test: outcome}) => [name, seal, outcome]).sort(), expected.sort());
   const recorded = Object.entries(passing.outputs[".vitr"]).filter(([name]) => name.startsWith("tests/") && name.endsWith(".json"));
-  assert.equal(recorded.length, 1, "the gate recorded its test run");
-  const record = JSON.parse(recorded[0][1]);
-  assert.equal(record.verdict, "APPROVED");
-  assert.equal(record.tests[0].counts.tests, 1, "the specification's test actually ran");
+  assert.equal(recorded.length, changed.length, "the gate recorded each specification's test run");
+  for (const [name, text] of recorded) {
+    const record = JSON.parse(text);
+    assert.equal(record.verdict, "APPROVED", name);
+    assert.ok(record.tests.length > 0 && record.tests.every((run) => run.counts.tests > 0), `${name}: the specification's tests actually ran`);
+  }
 
   // With Vitr's state folder read-only the gate cannot record its tests, and fails.
-  const denied = await arranged(fixture.repo, [], gate, {extra});
+  const denied = await arranged(line, [], gate, {extra});
   assert.notEqual(denied.code, 0, denied.output.slice(-2000));
-  // A failing specification test fails the gate.
-  await fixture.write("source.mjs", "export default false;\n");
-  fixture.commit("regress");
-  const failing = await arranged(fixture.repo, [".vitr"], gate, {extra});
+  // A failing specification test fails the gate: every node process the tests start exits first.
+  const failing = await arranged(line, [".vitr"], gate, {venv, extra, env: {NODE_OPTIONS: "--import=data:text/javascript,process.exit(9)"}});
   assert.notEqual(failing.code, 0, failing.output.slice(-2000));
   assert.equal(JSON.parse(failing.stdout).verdict, "REJECTED");
+  assert.equal(await git("rev-parse", "HEAD"), head);
+  assert.equal(await git("status", "--porcelain=v1", "--untracked-files=all"), status, "the one checkout is unchanged");
 });
