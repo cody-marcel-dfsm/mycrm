@@ -18,8 +18,8 @@ pushes.
 git status --porcelain=v1 --untracked-files=all   # commit the work it lists first
 git fetch --all --tags &&
 test "$(git rev-list origin/main..main)" = "$(git rev-list main --not --remotes --tags)" &&
-git rebase origin/main                             # replay unpublished commits in order
-git rev-parse origin/main                          # record as the base
+git rebase origin/main &&                          # replay unpublished commits in order
+git rev-parse origin/main &&                       # record as the base
 git merge-base --is-ancestor origin/main HEAD      # must succeed
 ```
 
@@ -27,8 +27,9 @@ Canonical `main` is the fetched `origin/main` plus a straight line of this check
 unpublished commits, and the sync keeps it that way. `git fetch --all --tags` refreshes
 every remote-tracking ref and tag; a commit reachable from any of them is protected.
 The `test` line confirms that every commit in `origin/main..main` is unprotected; the
-fetch, the `test` and the replay form one `&&` chain, so the replay runs only after both
-succeed, and `git rebase origin/main` then replays exactly those commits, in their existing order,
+fetch, the `test`, the replay, the base record and the ancestry check form one `&&` chain, so
+each runs only after the one before it succeeds and the first failure is the sync's
+exit status, and `git rebase origin/main` then replays exactly those commits, in their existing order,
 onto the fetched `origin/main`; the sync creates no merge commit. Resolve a conflict
 inside the replayed commit, preserving both sides' behavior, continue the replay, and
 rerun the affected tests. When the fetch fails, the sync stops there. When the `test` line fails, a commit to replay is already

@@ -45,6 +45,9 @@ test("every copy of the instructions states the guarded linear replay and no mer
   const block = syncBlock(implementation);
   assert.match(block, /^git fetch --all --tags &&$/m);
   assert.ok(block.includes(`${GUARD} &&\ngit rebase origin/main`), "the guard compares the replay range with the unprotected commits and gates the replay");
+  // Everything after the status listing is one && chain, so no later command overwrites a failure.
+  const chain = block.split("\n").filter(Boolean).slice(1);
+  assert.ok(chain.slice(0, -1).every(command => /&&\s*(?:#.*)?$/.test(command)), "fetch through the ancestry check form one chain");
   assert.match(block, /^git rebase origin\/main\b/m);
   assert.match(block, /^git merge-base --is-ancestor origin\/main HEAD\b/m);
   assert.ok(block.indexOf("git fetch --all --tags") < block.indexOf(GUARD) && block.indexOf(GUARD) < block.indexOf("git rebase origin/main"),
@@ -148,16 +151,19 @@ for (const [label, protect] of [
   }
 }
 
-test("the documented sync stops before rebasing when the fetch fails", async t => {
-  const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
-  const r = await arrangement(t);
-  await r.commit("local");
-  await r.advance();
-  r.line("fetch", "--quiet", "origin");
-  await r.commit("after-fetch");
-  r.line("remote", "set-url", "origin", join(r.root, "missing.git"));
-  const before = r.line("rev-parse", "main");
-  const result = r.sync(block);
-  assert.notEqual(result.status, 0, "the sync reports failure");
-  assert.equal(r.line("rev-parse", "main"), before, "main is unchanged");
-});
+for (const advanced of [false, true]) {
+  test(`the documented sync fails and stops before rebasing when the fetch fails (${advanced ? "stale" : "current"} origin/main)`, async t => {
+    const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
+    const r = await arrangement(t);
+    await r.commit("local");
+    if (advanced) { await r.advance(); r.line("fetch", "--quiet", "origin"); }
+    await r.commit("after-fetch");
+    r.line("remote", "set-url", "origin", join(r.root, "missing.git"));
+    const before = r.line("rev-parse", "main");
+    for (const options of [[], ["-e"]]) {
+      const result = r.sync(block, options);
+      assert.notEqual(result.status, 0, `the sync reports failure (sh ${options.join(" ") || "without -e"})`);
+      assert.equal(r.line("rev-parse", "main"), before, "main is unchanged");
+    }
+  });
+}
