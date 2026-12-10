@@ -101,6 +101,7 @@ test("the release gate runs for every change class and product checks keep their
 // read-only, and only the writable scratch folders given (each empty, as in a fresh CI clone).
 const NESTED = "MYCRM_HOST_ARRANGEMENT", BWRAP = "/usr/bin/bwrap", OUTPUTS = [".vitr", "dist"];
 const exec = promisify(execFile);
+const GIT_REDIRECTS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
 const present = (file) => access(file).then(() => true, () => false);
 
 // Git's one read here, `check-ignore`, through a runner (args, cwd) => succeeded; tests inject a fake.
@@ -139,6 +140,18 @@ async function arranged(line, writable, argv, {venv = null, extra = [], git = re
     // The host pins its Vitr installation read-only at .vitr/venv.
     const pinned = venv ? ["--ro-bind", venv, path.join(line, ".vitr/venv")] : [];
     for (const [source, target] of extra) pinned.push("--ro-bind", source, target);
+    // Under Vitr's check the line is a plain copy whose Git commands reach the project's one
+    // repository through Git's redirect variables: keep them, and what they name, read-only.
+    const redirects = [];
+    for (const name of GIT_REDIRECTS) {
+      const value = process.env[name];
+      if (!value) continue;
+      redirects.push("--setenv", name, value);
+      // The work tree is the line itself, already bound with its writable outputs.
+      for (const target of value.split(":").filter(Boolean)) {
+        if (path.resolve(target) !== path.resolve(line)) pinned.push("--ro-bind", target, target);
+      }
+    }
     // The enrolled runtime stays visible under the masked home, as the host binds it.
     const runtime = path.dirname(path.dirname(process.execPath));
     const mask = await present(path.join(line, "Vault")) ? ["--tmpfs", path.join(line, "Vault")] : [];
@@ -147,7 +160,7 @@ async function arranged(line, writable, argv, {venv = null, extra = [], git = re
       "--ro-bind", runtime, runtime, "--ro-bind", line, line, ...mask, ...binds, ...pinned,
       "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
       "--setenv", "PATH", process.env.PATH, "--setenv", "HOME", "/tmp/home", "--setenv", NESTED, "1",
-      ...Object.entries(env).flatMap(([name, value]) => ["--setenv", name, value]),
+      ...redirects, ...Object.entries(env).flatMap(([name, value]) => ["--setenv", name, value]),
       "--chdir", line, "--", ...argv
     ];
     const result = await exec(BWRAP, sandbox, {maxBuffer: 64 * 1024 * 1024}).catch((error) => error);
