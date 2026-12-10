@@ -178,6 +178,9 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   const venv = path.join(line, ".vitr/venv");
   // The installation's scripts name its real location; in a candidate copy .vitr/venv links there.
   const installed = await realpath(venv), extra = [[installed, installed]];
+  // A candidate copy's repository reads the line's objects through its alternates; keep them visible.
+  const alternates = await readFile(path.join(line, ".git/objects/info/alternates"), "utf8").catch(() => "");
+  for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
   const head = (await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim();
   const status = (await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout;
   const release = ["npm", "run", "--silent", "release:check"];
