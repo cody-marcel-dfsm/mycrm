@@ -10,6 +10,8 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
+from pathlib import Path
 
 OUTPUT_TAIL = 4000
 COUNTS = ("tests", "pass", "fail", "cancelled", "skipped", "todo")
@@ -60,7 +62,18 @@ def judge(returncode: int, output: str, target: str) -> tuple[str, dict[str, int
     return ("failed" if problems else "passed"), counts, problems
 
 
+def link_installation(root) -> None:
+    """Vitr runs the tests in a copy of the committed candidate, which carries no ignored state.
+    The tests reach this line's Vitr installation at `.vitr/venv`, so a copy without one links
+    it to the installation this runner runs from. A root that has its own installation keeps it."""
+    venv = Path(root) / ".vitr" / "venv"
+    if not venv.exists() and not venv.is_symlink():
+        venv.parent.mkdir(parents=True, exist_ok=True)
+        venv.symlink_to(sys.prefix, target_is_directory=True)
+
+
 def node_complete(config, target: str) -> dict:
+    link_installation(config.root)
     command = ["node", "--test", "--test-reporter=tap", target]
     # A parent node --test run sets NODE_TEST_CONTEXT, which would make this run report to
     # that parent instead of printing its own summary. An OSError (node missing) reaches

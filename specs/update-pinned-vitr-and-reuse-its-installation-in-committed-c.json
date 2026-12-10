@@ -1,0 +1,145 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Vitr is pinned to 51cb3f786a609b0990a4d6be76a08c25e643b6ae. Both policy tables use decides with their existing values: implementation permits deterministic and model steps, and build permits deterministic steps only.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Installation reuse requires both a matching pin-and-runner marker and installed Vitr direct_url.json vcs_info.commit_id equal to the pin. Missing, malformed or stale provenance triggers installation even with a matching marker.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Installation uses --force-reinstall --no-deps for pinned Vitr and the repository runner. The marker is written only after successful installation; failures exit unsuccessfully with a diagnostic and preserve any existing marker. Matching installations preserve argument and exit-status forwarding.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The release category is labelled 'Sealed Vitr spec check and its tests'. release:check validates the committed candidate with authored source read-only, executes and records nonempty selected tests, rejects failed tests and invalid bases, and refuses model steps in the build context.",
+      "id": "A4"
+    },
+    {
+      "criterion": "npm run release:version produces the next deterministic 0.0.x release, expected to be 0.0.69 against published 0.0.68, with matching canonical and generated manifests. Generated clients retain source parity and BOS-only authentication delegation.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Before launching Node tests, node_complete creates an absent candidate-root .vitr/venv as a directory symlink to the running installation's sys.prefix, creating its parent as needed. Existing installations and symlinks are preserved. Committed-candidate tests can reuse the installed pinned Vitr in the network-less build arrangement without installing another copy.",
+      "id": "A6"
+    },
+    {
+      "criterion": "The integration test's synthetic proposal answer conforms to the pinned Vitr answer schema, omitting the retired api_version classification while retaining protected_effects and authentication.",
+      "id": "A7"
+    }
+  ],
+  "base": "edeb351c3292682607c1e6a9e9671ba240b05ae2",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The proposal identifies the governing documents and sections supporting installation reuse, deterministic build validation and patch versioning."
+      ],
+      "affected_paths": [
+        "proposal"
+      ],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "The proposal cites implementation locations and the previous specification but does not identify the governing repository documents and sections supporting the change.",
+      "required_behavior": "Cite AGENTS.md sections Review with Vitr, Review and release process, and Versioning, and Constitution Principles VI and IX, connecting their requirements to the proposed correction.",
+      "risk": "low",
+      "state": "open",
+      "summary": "The revised proposal still omits explicit governing-design citations."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "vitr.toml",
+    "tools/vitr",
+    "tools/vitr.pin",
+    "tools/vitr-node-runner/mycrm_vitr_node_runner.py",
+    "tools/vitr-node-runner/pyproject.toml",
+    "tests/helpers/vitr-fixture.mjs",
+    "tests/vitr-node-runner.test.mjs",
+    "tests/vitr-integration.test.mjs",
+    "tests/build-project.test.mjs",
+    "tests/client-packages.test.mjs",
+    "scripts/build-clients.mjs",
+    "package.json",
+    "build-project.json"
+  ],
+  "replaces": "aec4156a1872bdedf9ecb518778df0165f83d5dad4a3e5ad25139de6f25272a6",
+  "scope": [
+    "tools/vitr",
+    "tools/vitr.pin",
+    "tools/vitr-node-runner/mycrm_vitr_node_runner.py",
+    "vitr.toml",
+    "build-project.json",
+    "tests/vitr-node-runner.test.mjs",
+    "tests/vitr-integration.test.mjs",
+    "tests/build-project.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/**"
+  ],
+  "seal": "504aa4e4f5d56c4b61e013ce8271c838b9f7cd3f2bae5c76ff298ffaa96a0e4f",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T01:45:38Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A7"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify pin and parsed policies, provenance-based reuse and reinstallation, forced installation, failure marker preservation, forwarding, and acceptance of the current synthetic answer schema.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A4",
+        "A6"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify the exact release label and committed-candidate checking in the network-less read-only build arrangement, including recorded nonempty tests and rejection paths.",
+      "target": "tests/build-project.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify release-version consistency, generated-source parity and existing BOS-only dependency declarations.",
+      "target": "tests/client-packages.test.mjs"
+    },
+    {
+      "covers": [
+        "A6"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Provide fail-before/pass-after coverage for linking an installation into an empty candidate root, preserving an existing installation, and retaining complete-pass Node test evaluation.",
+      "target": "tests/vitr-node-runner.test.mjs"
+    }
+  ],
+  "title": "Update pinned Vitr and reuse its installation in committed-candidate test copies",
+  "verdict": "APPROVED"
+}

@@ -2,7 +2,7 @@
 // least one test and every test passed.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -82,4 +82,18 @@ test("node-complete reads Node 20's per-file wrapper results", () => {
   const other = "# Subtest: /work/line/tests/other-a.test.mjs.bak\nok 1 - /work/line/tests/other-a.test.mjs.bak\n1..1\n" + summary;
   assert.deepEqual(judge([[0, run, "tests/a.test.mjs"], [0, empty, "tests/a.test.mjs"], [0, absolute, "tests/a.test.mjs"],
     [0, absoluteRun, "tests/a.test.mjs"], [0, other, "tests/a.test.mjs"]]), ["passed", "failed", "failed", "passed", "passed"]);
+});
+
+test("node-complete links a candidate copy without an installation to the runner's own, and keeps an existing one", async t => {
+  ensureVitr();
+  const root = await mkdtemp(join(tmpdir(), "mycrm-vitr-candidate-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const prefix = python("import sys\nprint(sys.prefix)").trim();
+  python("import sys\nfrom mycrm_vitr_node_runner import link_installation\nlink_installation(sys.argv[1])", root);
+  assert.equal(await readlink(join(root, ".vitr/venv")), prefix);
+  const own = await mkdtemp(join(tmpdir(), "mycrm-vitr-own-"));
+  t.after(() => rm(own, { recursive: true, force: true }));
+  await mkdir(join(own, ".vitr/venv"), { recursive: true });
+  python("import sys\nfrom mycrm_vitr_node_runner import link_installation\nlink_installation(sys.argv[1])", own);
+  await assert.rejects(readlink(join(own, ".vitr/venv")), { code: "EINVAL" }, "an existing installation is kept");
 });
