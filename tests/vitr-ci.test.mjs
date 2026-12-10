@@ -1,13 +1,11 @@
 // CI runs the product checks and Vitr's deterministic range gate; tools/release.py ci-base
 // resolves the range from the GitHub event and fails when no base can be established.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
-import { line } from "./helpers/vitr-fixture.mjs";
+import { FakeRepository, line, workspace } from "./helpers/fake-git.mjs";
 
 const workflow = await readFile(join(line, ".github/workflows/ci.yml"), "utf8");
 const ZERO = "0".repeat(40);
@@ -38,42 +36,39 @@ test("ci.yml runs the product checks, the release package check and Vitr's range
   assert.match(scripts.test, /check:privacy.*check:boundary.*check:contracts.*check:clients.*node --test tests\/\*\.test\.mjs/);
 });
 
+// An in-memory history (tests/helpers/fake_git.py): main m1-m2-m3 with origin/main at m2 and a
+// feature commit h1 on m1. No Git repository is created.
 async function history(t) {
-  const repo = await mkdtemp(join(tmpdir(), "mycrm-ci-"));
-  t.after(() => rm(repo, { recursive: true, force: true }));
-  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: "pipe" }).trim();
-  git("init", "--quiet", "--initial-branch=main");
-  git("config", "user.name", "Synthetic");
-  git("config", "user.email", "synthetic@example.invalid");
-  const commit = message => { git("commit", "--quiet", "--allow-empty", "-m", message); return git("rev-parse", "HEAD"); };
+  const repo = new FakeRepository(await workspace(t, "vitr-ci"));
+  const commit = message => repo.commit(message);
   const m1 = commit("m1"), m2 = commit("m2"), m3 = commit("m3");
-  git("update-ref", "refs/remotes/origin/main", m2);
-  git("switch", "--quiet", "-c", "feature", m1);
+  repo.refs["refs/remotes/origin/main"] = m2;
+  repo.head = "refs/heads/feature";
+  repo.refs["refs/heads/feature"] = m1;
   const h1 = commit("h1");
-  git("switch", "--quiet", "main");
-  const base = (event, ref = "refs/heads/main", { at = "main", raw } = {}) => {
-    git("switch", "--quiet", "--detach", at);
-    const path = join(repo, ".git", "event.json");
-    execFileSync("sh", ["-c", `cat > "${path}"`], { input: raw ?? JSON.stringify(event) });
-    const done = spawnSync("python3", [join(line, "tools/release.py"), "ci-base"], { cwd: repo, encoding: "utf8",
-      env: { ...process.env, GITHUB_EVENT_PATH: path, GITHUB_REF: ref } });
-    return { code: done.status, base: done.stdout.trim(), error: done.stderr };
+  repo.head = "refs/heads/main";
+  const base = async (event, ref = "refs/heads/main", { at = "main", raw } = {}) => {
+    repo.head = repo.resolve(at);
+    const path = join(repo.workdir, "event.json");
+    await writeFile(path, raw ?? JSON.stringify(event));
+    const done = await repo.release(["ci-base"], { GITHUB_EVENT_PATH: path, GITHUB_REF: ref });
+    return { code: done.code, base: done.stdout.trim(), error: done.stderr };
   };
-  return { repo, git, base, m1, m2, m3, h1 };
+  return { repo, base, m1, m2, m3, h1 };
 }
 
 test("the range starts at the pull request's merge base, the pushed main's previous head or origin/main", async t => {
   const h = await history(t);
   // A pull request whose base branch moved on: the merge base, not the moved tip.
-  assert.deepEqual(h.base({ pull_request: { base: { sha: h.m3 } } }, "refs/pull/1/merge", { at: h.h1 }), { code: 0, base: h.m1, error: "" });
+  assert.deepEqual(await h.base({ pull_request: { base: { sha: h.m3 } } }, "refs/pull/1/merge", { at: h.h1 }), { code: 0, base: h.m1, error: "" });
   // A push to main of one commit, and of several.
-  assert.equal(h.base({ before: h.m2 }, "refs/heads/main", { at: h.m3 }).base, h.m2);
-  assert.equal(h.base({ before: h.m1 }, "refs/heads/main", { at: h.m3 }).base, h.m1);
+  assert.equal((await h.base({ before: h.m2 }, "refs/heads/main", { at: h.m3 })).base, h.m2);
+  assert.equal((await h.base({ before: h.m1 }, "refs/heads/main", { at: h.m3 })).base, h.m1);
   // A release branch, a newly created branch and a zero previous head start at origin/main.
-  assert.equal(h.base({ before: h.m2, created: false }, "refs/heads/release/1.0.1", { at: h.m3 }).base, h.m2);
-  assert.equal(h.base({ before: h.m1 }, "refs/heads/release/1.0.1", { at: h.m3 }).base, h.m2, "a release branch ignores its own before");
-  assert.equal(h.base({ before: ZERO, created: true }, "refs/heads/release/1.0.2", { at: h.m3 }).base, h.m2);
-  assert.equal(h.base({ before: ZERO }, "refs/heads/main", { at: h.m3 }).base, h.m2);
+  assert.equal((await h.base({ before: h.m2, created: false }, "refs/heads/release/1.0.1", { at: h.m3 })).base, h.m2);
+  assert.equal((await h.base({ before: h.m1 }, "refs/heads/release/1.0.1", { at: h.m3 })).base, h.m2, "a release branch ignores its own before");
+  assert.equal((await h.base({ before: ZERO, created: true }, "refs/heads/release/1.0.2", { at: h.m3 })).base, h.m2);
+  assert.equal((await h.base({ before: ZERO }, "refs/heads/main", { at: h.m3 })).base, h.m2);
 });
 
 test("an unavailable, unknown or unrelated range base fails instead of shrinking the range", async t => {
@@ -83,16 +78,15 @@ test("an unavailable, unknown or unrelated range base fails instead of shrinking
     assert.equal(result.base, "");
     assert.match(result.error, pattern);
   };
-  failed(h.base({}, "refs/heads/main", { at: h.m3 }), /range base is unavailable/);
-  failed(h.base({ before: "f".repeat(40) }, "refs/heads/main", { at: h.m3 }), /range base is unavailable/);
-  failed(h.base({ before: "not-a-commit" }, "refs/heads/main", { at: h.m3 }), /range base is unavailable/);
-  failed(h.base({ before: h.h1 }, "refs/heads/main", { at: h.m3 }), /is not an ancestor/);
-  failed(h.base({ pull_request: { base: {} } }, "refs/pull/1/merge", { at: h.h1 }), /range base is unavailable/);
-  failed(h.base(null, "refs/heads/main", { at: h.m3, raw: "{not json" }), /GitHub event is unreadable/);
-  h.git("update-ref", "-d", "refs/remotes/origin/main");
-  failed(h.base({ before: ZERO, created: true }, "refs/heads/release/1.0.1", { at: h.m3 }), /failed|unavailable/);
-  const missing = spawnSync("python3", [join(line, "tools/release.py"), "ci-base"], { cwd: h.repo, encoding: "utf8",
-    env: { ...process.env, GITHUB_EVENT_PATH: join(h.repo, "absent.json") } });
-  assert.equal(missing.status, 1);
+  failed(await h.base({}, "refs/heads/main", { at: h.m3 }), /range base is unavailable/);
+  failed(await h.base({ before: "f".repeat(40) }, "refs/heads/main", { at: h.m3 }), /range base is unavailable/);
+  failed(await h.base({ before: "not-a-commit" }, "refs/heads/main", { at: h.m3 }), /range base is unavailable/);
+  failed(await h.base({ before: h.h1 }, "refs/heads/main", { at: h.m3 }), /is not an ancestor/);
+  failed(await h.base({ pull_request: { base: {} } }, "refs/pull/1/merge", { at: h.h1 }), /range base is unavailable/);
+  failed(await h.base(null, "refs/heads/main", { at: h.m3, raw: "{not json" }), /GitHub event is unreadable/);
+  delete h.repo.refs["refs/remotes/origin/main"];
+  failed(await h.base({ before: ZERO, created: true }, "refs/heads/release/1.0.1", { at: h.m3 }), /failed|unavailable/);
+  const missing = await h.repo.release(["ci-base"], { GITHUB_EVENT_PATH: join(h.repo.workdir, "absent.json") });
+  assert.equal(missing.code, 1);
   assert.match(missing.stderr, /GitHub event is unreadable/);
 });

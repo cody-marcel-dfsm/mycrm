@@ -69,22 +69,30 @@ class ReleaseError(Exception):
 
 # Git -----------------------------------------------------------------------
 
+def run_git(root: Path, args) -> subprocess.CompletedProcess:
+    """Every Git command this tool issues goes through this one runner."""
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+
+
+def npm(root: Path, script: str) -> subprocess.CompletedProcess:
+    """Every npm script this tool runs goes through this one runner."""
+    return subprocess.run(["npm", "run", "--silent", script], cwd=root, capture_output=True, text=True)
+
+
 def git(root: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    done = run_git(root, args)
     if done.returncode != 0:
         raise ReleaseError(f"git {' '.join(args)} failed: {done.stderr.strip()}")
     return done.stdout.strip()
 
 
 def ancestor(root: Path, older: str, newer: str) -> bool:
-    return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", older, newer],
-                          capture_output=True).returncode == 0
+    return run_git(root, ["merge-base", "--is-ancestor", older, newer]).returncode == 0
 
 
 def is_commit(root: Path, value) -> bool:
     return (isinstance(value, str) and bool(HEX40.match(value)) and value != ZERO
-            and subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{value}^{{commit}}"],
-                               capture_output=True).returncode == 0)
+            and run_git(root, ["cat-file", "-e", f"{value}^{{commit}}"]).returncode == 0)
 
 
 def show_json(root: Path, commit: str, path: str) -> dict:
@@ -167,7 +175,7 @@ def write_version(root: Path) -> dict:
         if path.name == "package-lock.json":
             document.setdefault("packages", {}).setdefault("", {})["version"] = version
         path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    built = subprocess.run(["npm", "run", "--silent", "build:clients"], cwd=root, capture_output=True, text=True)
+    built = npm(root, "build:clients")
     if built.returncode != 0:
         raise ReleaseError(f"npm run build:clients failed: {(built.stderr or built.stdout).strip()}")
     return {"version": version, "published_version": published}
@@ -243,7 +251,7 @@ def safety_checks(root: Path) -> list[str]:
     release build and the release package check, before anything is pushed."""
     ran = []
     for script in SAFETY_CHECKS:
-        done = subprocess.run(["npm", "run", "--silent", script], cwd=root, capture_output=True, text=True)
+        done = npm(root, script)
         if done.returncode != 0:
             raise ReleaseError(f"npm run {script} failed; nothing was pushed:\n{(done.stdout + done.stderr)[-2000:]}")
         ran.append(script)
@@ -260,10 +268,8 @@ def github_name(url: str) -> str | None:
 def destination(root: Path) -> dict:
     """The repository the release goes to: origin's one fetch URL, with any push URL naming
     the same GitHub repository."""
-    urls = subprocess.run(["git", "-C", str(root), "config", "--get-all", f"remote.{REMOTE}.url"],
-                          capture_output=True, text=True).stdout.split()
-    pushes = subprocess.run(["git", "-C", str(root), "config", "--get-all", f"remote.{REMOTE}.pushurl"],
-                            capture_output=True, text=True).stdout.split()
+    urls = run_git(root, ["config", "--get-all", f"remote.{REMOTE}.url"]).stdout.split()
+    pushes = run_git(root, ["config", "--get-all", f"remote.{REMOTE}.pushurl"]).stdout.split()
     if len(urls) != 1 or len(pushes) > 1:
         raise ReleaseError(f"{REMOTE} must have exactly one URL and at most one push URL")
     repository = github_name(urls[0])
