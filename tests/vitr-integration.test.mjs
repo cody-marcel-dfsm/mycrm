@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { ensureVitr, line, syntheticRepository, vitrPython } from "./helpers/vitr-fixture.mjs";
+import { workspace } from "./helpers/fake-git.mjs";
+import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
 const PIN = "51cb3f786a609b0990a4d6be76a08c25e643b6ae";
 const read = path => readFile(join(line, path), "utf8");
@@ -152,20 +153,35 @@ test("vitr.toml names the private corpus, the code, the runner and a determinist
 
 test("the build context refuses Vitr's model steps", async t => {
   ensureVitr();
-  const proposal = join(await mkdtemp(join(tmpdir(), "mycrm-vitr-policy-")), "proposal.md");
-  t.after(() => rm(join(proposal, ".."), { recursive: true, force: true }));
+  const proposal = join(await workspace(t, "vitr-integration"), "proposal.md");
   await writeFile(proposal, "# Synthetic\n");
   const result = spawnSync(join(line, "tools/vitr"), ["propose", "--context", "build", proposal], { cwd: line, encoding: "utf8" });
   assert.equal(result.status, 4, result.stdout + result.stderr);
   assert.match(result.stdout, /POLICY/);
 });
 
+// Vitr's propose steps under this line's vitr.toml, run in-process on a plain folder: Vitr's two Git
+// reads (the base commit, its existence and the listed files) come from an in-process fake, so no repository exists.
 const KINDS = `
-import json, sys
+import json, os, sys, tomllib
 from pathlib import Path
-from vitr import config as configuration, spec as specs, steps
+from vitr import config as configuration, gitio, spec as specs, steps
 from vitr.errors import InvalidAnswer
-c = configuration.load(Path(sys.argv[1]))
+root = Path(sys.argv[1])
+BASE = "b" * 40
+def resolve(at, revision):
+    assert Path(at) == root and revision == "HEAD", (at, revision)
+    return BASE
+def git(at, *args, binary=False):
+    assert Path(at) == root and args[0] == "ls-files", args
+    listed = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() and ".vitr" not in p.relative_to(root).parts)
+    text = "".join(name + "\\0" for name in listed)
+    return text.encode() if binary else text
+def exists(at, commit):
+    assert Path(at) == root, at
+    return commit == BASE
+gitio.resolve, gitio.git, gitio.exists = resolve, git, exists
+c = configuration.parse(root, tomllib.loads(Path(sys.argv[2]).read_text()))
 def answer(findings):
     return {"status": "COMPLETE", "missing": None, "title": "Synthetic change", "change_class": "bug_fix",
             "scope": ["source.mjs", "tests/"], "acceptance": [{"id": "A1", "criterion": "Synthetic criterion"}],
@@ -191,20 +207,23 @@ for kind in ("design_conflict", "requirement_gap"):
     r = steps.complete_propose(c, assemble(), answer([finding(kind)]))
     out[kind] = [r["verdict"], [[f["kind"], f["risk"]] for f in r["findings"]], "spec" in r]
 r = steps.complete_propose(c, run, answer([finding("defect", "medium")]))
+if "spec" not in r: sys.exit(json.dumps(r)[:3000])
 document = json.loads(Path(r["spec"]).read_text())
 out["defect"] = [r["verdict"], [[f["kind"], f["risk"]] for f in document["findings"]], specs.verify(document, c)]
 print(json.dumps(out))
 `;
 
 test("under My CRM's configuration every finding needs a kind, design conflicts and requirement gaps block, and no spec field is required", async t => {
-  const { repo, write, commit } = await syntheticRepository(t, "mycrm-vitr-kinds-");
-  await write("Vault/docs/CONSTITUTION.md", "# Synthetic constitution\n");
-  await write("Vault/docs/architecture.md", "# Synthetic architecture\n");
-  await write("Vault/decisions/0001-synthetic.md", "# Synthetic decision\n");
-  await write("Vault/docs/issues/synthetic.md", "# Synthetic issue\n");
-  await write("tools/vitr-reviewer.md", "# Synthetic reviewer\n");
-  commit("corpus");
-  const result = JSON.parse(python(KINDS, repo));
+  ensureVitr();
+  const root = await workspace(t, "vitr-integration");
+  for (const [name, text] of [["Vault/docs/CONSTITUTION.md", "# Synthetic constitution\n"], ["Vault/docs/architecture.md", "# Synthetic architecture\n"],
+    ["Vault/decisions/0001-synthetic.md", "# Synthetic decision\n"], ["Vault/docs/issues/synthetic.md", "# Synthetic issue\n"],
+    ["tools/vitr-reviewer.md", "# Synthetic reviewer\n"], ["README.md", "synthetic\n"]]) {
+    await mkdir(join(root, name, ".."), { recursive: true });
+    await writeFile(join(root, name), text);
+  }
+  await mkdir(join(root, "specs"));
+  const result = JSON.parse(python(KINDS, root, join(line, "vitr.toml")));
   assert.deepEqual(result.required_fields, {});
   assert.equal(result.kindless, "invalid", "a finding without a kind is not a valid answer");
   assert.deepEqual(result.design_conflict, ["REJECTED", [["design_conflict", "high"]], false]);
