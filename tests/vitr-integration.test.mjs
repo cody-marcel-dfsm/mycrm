@@ -8,7 +8,7 @@ import test from "node:test";
 
 import { ensureVitr, line, syntheticRepository, vitrPython } from "./helpers/vitr-fixture.mjs";
 
-const PIN = "b722edfbd8ad5b1baf0c91e89725737f09146d37";
+const PIN = "51cb3f786a609b0990a4d6be76a08c25e643b6ae";
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
 
@@ -18,6 +18,8 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
   assert.match(wrapper, /^#!\/bin\/sh\n/);
   assert.match(wrapper, /pin=\$\(cat "\$ROOT\/tools\/vitr\.pin"\)/);
   assert.match(wrapper, /"vitr @ git\+https:\/\/github\.com\/cody-marcel-dfsm\/vitr@\$pin" "\$runner"/);
+  assert.match(wrapper, /--force-reinstall --no-deps/);
+  assert.match(wrapper, /read_text\("direct_url\.json"\)/);
   assert.match(wrapper, /mycrm_vitr_node_runner\.py/);
   assert.match(wrapper, /TMPDIR="\$ROOT\/\.vitr\/tmp"/);
   assert.match(wrapper, /exec "\$venv\/bin\/vitr" -C "\$ROOT" "\$@"/);
@@ -68,6 +70,8 @@ test("an installation matching the pin and runner is reused, and arguments and e
   const w = await scratchWrapper(t);
   await w.script(join(w.root, "bin/python3"), "echo reinstalled >&2\nexit 1\n");
   await w.script(join(w.root, ".vitr/venv/bin/vitr"), 'echo "args:$*"\nexit 7\n');
+  // The installed distribution's provenance names the pin: a provenance read answers it, and pip fails.
+  await w.script(join(w.root, ".vitr/venv/bin/python"), `if [ "$1" = "-c" ]; then echo ${PIN}; exit 0; fi\necho reinstalled >&2\nexit 1\n`);
   await writeFile(join(w.root, ".vitr/venv/pin"), `${w.stamp}\n`);
   const result = w.runWrapper("check", "--base", "origin/main", "--context", "build");
   assert.equal(result.status, 7);
@@ -79,6 +83,36 @@ test("an installation matching the pin and runner is reused, and arguments and e
   assert.equal(w.runWrapper("--version").status, 1);
 });
 
+test("a matching marker over another installed revision reinstalls the pin, and a failure keeps the marker", async t => {
+  const w = await scratchWrapper(t);
+  await w.script(join(w.root, ".vitr/venv/bin/vitr"), 'echo "vitr stub"\n');
+  const installed = join(w.root, "installed"), log = join(w.root, "pip.log");
+  // A provenance read answers the installed commit; a pip call logs itself and, on success, installs the pin.
+  await w.script(join(w.root, ".vitr/venv/bin/python"),
+    `if [ "$1" = "-c" ]; then cat "${installed}" 2>/dev/null; exit 0; fi\necho "$*" >> "${log}"\n` +
+    `[ -z "$FAIL" ] || exit 1\necho ${PIN} > "${installed}"\n`);
+  await writeFile(join(w.root, ".vitr/venv/pin"), `${w.stamp}\n`);
+  for (const provenance of ["0".repeat(40) + "\n", "", "not a commit\n"]) {
+    await writeFile(installed, provenance);
+    await rm(log, { force: true });
+    const result = w.runWrapper("--version");
+    assert.equal(result.status, 0, result.stderr);
+    const calls = (await readFile(log, "utf8")).split("\n").filter(Boolean);
+    assert.equal(calls.length, 1, `provenance ${JSON.stringify(provenance)} under a matching marker reinstalls`);
+    assert.match(calls[0], /--force-reinstall --no-deps/);
+    assert.ok(calls[0].includes(`vitr@${PIN}`));
+    assert.equal((await readFile(installed, "utf8")).trim(), PIN);
+  }
+  await rm(log, { force: true });
+  assert.equal(w.runWrapper("--version").status, 0);
+  await assert.rejects(readFile(log, "utf8"), { code: "ENOENT" }, "a matching marker over the pinned installation installs nothing");
+  await writeFile(installed, "0".repeat(40) + "\n");
+  const failed = spawnSync(join(w.root, "tools/vitr"), ["--version"], { encoding: "utf8",
+    env: { ...process.env, PATH: `${join(w.root, "bin")}:/usr/bin:/bin`, FAIL: "1" } });
+  assert.equal(failed.status, 1);
+  assert.equal(await readFile(join(w.root, ".vitr/venv/pin"), "utf8"), `${w.stamp}\n`, "a failed installation leaves the marker unchanged");
+});
+
 test("vitr.toml names the private corpus, the code, the runner and a deterministic build", () => {
   ensureVitr();
   const config = JSON.parse(python("import json,sys\nfrom pathlib import Path\nfrom vitr import config\n" +
@@ -86,7 +120,7 @@ test("vitr.toml names the private corpus, the code, the runner and a determinist
     "'decisions':c.decisions,'history':c.history,'indexes':sorted(c.indexes),'required_fields':c.required_fields,'instructions':c.instructions,'engines':c.engines," +
     "'models':c.models,'classes':{k:v.tests for k,v in c.change_classes.items()},'include':c.code_include," +
     "'exclude':c.code_exclude,'runner':c.runner,'layers':c.layers,'effects':c.protected_effects," +
-    "'policies':{k:[v.allow,v.gate] for k,v in c.policies.items()}}))", line));
+    "'policies':{k:[v.allow,v.decides] for k,v in c.policies.items()}}))", line));
   assert.equal(config.name, "my-crm");
   assert.equal(config.specs, "specs");
   assert.deepEqual(config.authorities, ["Vault/docs/CONSTITUTION.md", "Vault/docs/architecture.md"]);
@@ -136,7 +170,7 @@ def answer(findings):
             "scope": ["source.mjs", "tests/"], "acceptance": [{"id": "A1", "criterion": "Synthetic criterion"}],
             "tests": [{"id": "T1", "layer": "unit", "target": "tests/fixed.test.mjs", "covers": ["A1"], "purpose": "Synthetic proof"}],
             "data_types": [], "fields": [], "findings": findings, "references": [],
-            "classifications": {"api_version": "none", "api_version_request": None, "protected_effects": [], "authentication": "none"}}
+            "classifications": {"protected_effects": [], "authentication": "none"}}
 def finding(kind, risk="low"):
     f = {"id": None, "kind": kind, "risk": risk, "summary": "synthetic", "reproduction": "synthetic",
          "required_behavior": "synthetic", "affected_paths": ["source.mjs"], "acceptance_checks": ["synthetic"]}

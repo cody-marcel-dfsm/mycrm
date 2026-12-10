@@ -1,0 +1,120 @@
+{
+  "acceptance": [
+    {
+      "criterion": "The wrapper pins Vitr to 51cb3f786a609b0990a4d6be76a08c25e643b6ae. Both policy tables use decides with their existing values; implementation permits deterministic and model steps, while build permits deterministic steps only.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Installation reuse requires both a matching pin-and-runner marker and installed Vitr direct_url.json vcs_info.commit_id equal to the pin. Missing, malformed or stale provenance triggers installation even with a matching marker.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Installation uses --force-reinstall --no-deps for pinned Vitr and the repository runner. The marker is written only after successful installation; failures exit unsuccessfully with a diagnostic and leave any existing marker unchanged. Matching installations preserve argument and exit-status forwarding.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The release category is labelled 'Sealed Vitr spec check and its tests'. release:check validates the committed candidate with authored source read-only, executes and records nonempty selected tests, rejects failed tests and invalid bases, and refuses model steps in the build context.",
+      "id": "A4"
+    },
+    {
+      "criterion": "npm run release:version produces the next deterministic 0.0.x release, expected to be 0.0.69 against published 0.0.68, with matching canonical and generated manifests. Generated clients retain source parity and BOS-only authentication delegation.",
+      "id": "A5"
+    }
+  ],
+  "base": "574ce6baeec278c33eda3c62611a32c85c69829b",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The proposal identifies the governing documents and sections supporting Vitr adoption, deterministic versioning and process corrections."
+      ],
+      "affected_paths": [
+        "proposal"
+      ],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "The proposal describes the changes and quotes owner direction but cites no governing repository document or section.",
+      "required_behavior": "Add citations to AGENTS.md sections Review with Vitr and Versioning, and Vault/docs/CONSTITUTION.md Principles VI and IX, connecting them to the proposed changes.",
+      "risk": "low",
+      "state": "open",
+      "summary": "The proposal omits explicit governing-design citations."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "vitr.toml",
+    "tools/vitr",
+    "tools/vitr.pin",
+    "tools/release.py",
+    "tests/vitr-integration.test.mjs",
+    "tests/build-project.test.mjs",
+    "tests/client-packages.test.mjs",
+    "scripts/build-clients.mjs",
+    "package.json",
+    "build-project.json"
+  ],
+  "scope": [
+    "tools/vitr",
+    "tools/vitr.pin",
+    "vitr.toml",
+    "build-project.json",
+    "tests/vitr-integration.test.mjs",
+    "tests/build-project.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/**"
+  ],
+  "seal": "aec4156a1872bdedf9ecb518778df0165f83d5dad4a3e5ad25139de6f25272a6",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T01:42:43Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the pin and parsed decides policies, demonstrate fail-before/pass-after marker-only reuse, and exercise matching, stale, missing and malformed provenance, forced installation, failure marker preservation and command forwarding.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Assert the exact release label and verify deterministic committed-candidate checking under the build arrangement, including successful test recording and rejection paths.",
+      "target": "tests/build-project.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify release-version consistency across package metadata, canonical manifests and generated clients, with generated-source parity and existing BOS dependency declarations.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Update Vitr pin and policy configuration, verify installation provenance, and release the next patch",
+  "verdict": "APPROVED"
+}
