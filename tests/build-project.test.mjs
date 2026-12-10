@@ -125,8 +125,8 @@ async function files(directory) {
 // Runs argv in the arrangement with only `writable` mounted writable; returns its outputs.
 async function arranged(line, writable, argv, {venv = null, extra = [], git = realGit, env = {}} = {}) {
   // Scratch output folders hold Vitr state, candidate copies and their links: they live in this
-  // checkout's root .vitr/tmp/build-project/, which the privacy scan other test files run skips.
-  const parent = path.join(fileURLToPath(root), ".vitr/tmp/build-project");
+  // checkout's root .vitr/work/build-project/, which the privacy scan other test files run skips.
+  const parent = path.join(fileURLToPath(root), ".vitr/work/build-project");
   await mkdir(parent, {recursive: true});
   const scratch = await mkdtemp(path.join(parent, "host-"));
   try {

@@ -1,7 +1,7 @@
 // tools/ship.py against an in-process fake of its Git interface (tests/helpers/fake_ship_git.py)
 // and a local TLS stand-in for the build host, with a throwaway certificate and token. No
 // repository is created: the real bundle writer is proven by a read-only read of this checkout.
-// Working files live under the checkout's root .vitr/tmp/ship/. No real identity or credential is used.
+// Working files live under the checkout's root .vitr/work/ship/. No real identity or credential is used.
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -19,7 +19,7 @@ const HARNESS = join(line, "tests/helpers/fake_ship_git.py");
 const ORIGIN = "https://github.com/synthetic/mycrm.git";
 
 async function folder(t, prefix) {
-  const path = join(line, ".vitr/tmp/ship", `${prefix}${randomBytes(6).toString("hex")}`);
+  const path = join(line, ".vitr/work/ship", `${prefix}${randomBytes(6).toString("hex")}`);
   await mkdir(path, { recursive: true });
   t.after(() => rm(path, { recursive: true, force: true }));
   return path;
@@ -527,7 +527,7 @@ test("the bundle writer reads the one checkout and advertises refs/heads/candida
   const head = git(line, "rev-parse", "HEAD");
   const parent = git(line, "rev-parse", "HEAD~1");
   const grandparent = git(line, "rev-parse", "HEAD~2");
-  // The bundle is written by ship's own code, as an upload writes it, into .vitr/tmp/ship.
+  // The bundle is written by ship's own code, as an upload writes it, into .vitr/work/ship.
   const program = "import sys\nfrom pathlib import Path\nsys.path.insert(0, sys.argv[1])\nimport ship\n" +
     "Path(sys.argv[4]).write_bytes(ship.bundle(Path(sys.argv[2]), sys.argv[3], sys.argv[5]))";
   const write = (name, base) => {

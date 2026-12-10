@@ -4,10 +4,11 @@
 // the Git interface the code under test uses, or read the one canonical checkout.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, readdir } from "node:fs/promises";
+import { access, readFile, readdir, writeFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 import test from "node:test";
 
+import { workspace } from "./helpers/fake-git.mjs";
 import { line } from "./helpers/vitr-fixture.mjs";
 
 const ROOTS = ["tests", "scripts", "tools"];
@@ -116,4 +117,30 @@ test("the scan covers every code file under tests, scripts and tools", async () 
     assert.ok(names.includes(name), name);
   }
   assert.ok(names.every(name => ROOTS.some(root => !relative(root, name).startsWith(".."))));
+});
+
+// The converted tests keep their working files in the checkout's root .vitr/work/<workflow>/,
+// which the privacy and boundary scans skip and tools/vitr's installer never removes.
+const CONVERTED = ["tests/linear-replay-sync.test.mjs", "tests/vitr-release.test.mjs", "tests/marketplace-publication.test.mjs",
+  "tests/ship.test.mjs", "tests/privacy-native-provenance.test.mjs", "tests/build-project.test.mjs", "tests/vitr-ci.test.mjs",
+  "tests/vitr-integration.test.mjs", "tests/no-temporary-repositories.test.mjs", "tests/helpers/vitr-fixture.mjs",
+  "tests/helpers/fake-git.mjs", "tests/helpers/fake_git.py", "tests/helpers/fake_ship_git.py"];
+
+test("the converted tests write no working file to the system temporary folder", async () => {
+  // Spelled apart so this file holds none of the forms it looks for.
+  const forms = [["tmp", "dir("].join(""), ["os.", "tmp", "dir"].join(""), ["temp", "file"].join(""), ["mkd", "temp(", "join(", "tmp"].join("")];
+  for (const name of CONVERTED) {
+    const text = code(await readFile(join(line, name), "utf8"));
+    for (const form of forms) assert.ok(!text.includes(form), `${name} uses ${form}`);
+  }
+});
+
+test("a test workspace is a fresh folder under the root .vitr/work and is removed when its test ends", async () => {
+  const cleanups = [];
+  const dir = await workspace({ after: cleanup => cleanups.push(cleanup) }, "no-temporary-repositories");
+  assert.equal(relative(join(line, ".vitr/work/no-temporary-repositories"), join(dir, "..")), "");
+  await writeFile(join(dir, "probe.txt"), "probe\n");
+  assert.equal(cleanups.length, 1);
+  await cleanups[0]();
+  await assert.rejects(access(dir), { code: "ENOENT" });
 });

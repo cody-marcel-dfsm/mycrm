@@ -36,7 +36,7 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
 });
 
 // A copy of the wrapper in a scratch root whose PATH python3 and venv are controlled. Its stand-in
-// executables need their real names, so they stay in the checkout's root .vitr/tmp/, which no scan reads.
+// executables need their real names, so they stay in the checkout's root .vitr/work/, which no scan reads.
 async function scratchWrapper(t) {
   const root = await workspace(t, "vitr-wrapper");
   await mkdir(join(root, "tools"));
