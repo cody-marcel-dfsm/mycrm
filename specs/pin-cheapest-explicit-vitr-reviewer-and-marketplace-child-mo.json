@@ -1,0 +1,104 @@
+{
+  "acceptance": [
+    {
+      "criterion": "The pinned Vitr revision supports explicit per-engine reasoning efforts, and the repository declares Codex gpt-6-luna at effort none and Claude claude-haiku-5-5 at effort low.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Marketplace prompt execution always selects gpt-6-luna at reasoning effort none, regardless of task-selected model, environment, or local Codex configuration.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The marketplace native execution path passes the selected model and reasoning effort unchanged to the reviewer host as top-level string fields; it sends no request when either value is missing or empty.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The change records the owner direction in AGENTS.md and vitr.toml, advances the 0.0.x package patch using the release version tool, regenerates client packages, and leaves public API contract versions unchanged.",
+      "id": "A4"
+    }
+  ],
+  "base": "58520fb154a2c1b54d789dff6c7223261b58fb84",
+  "change_class": "deep_bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Marketplace reviewer-host request settings: model string and reasoning_effort string."
+  ],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md — Version 1.8.12; Principles VI and Governance",
+    "Vault/docs/architecture.md — Ownership and Authentication boundary",
+    "Vault/decisions/0001-independent-native-plugin.md — Decision and Consequences",
+    "Vault/docs/marketplace-prompt-acceptance.md — Explicit child model and effort — owner direction, 2026-12-10",
+    "AGENTS.md — Review with Vitr, Versioning, and Validation delivery limits",
+    "vitr.toml — reviewer configuration"
+  ],
+  "scope": [
+    "tools/vitr.pin",
+    "vitr.toml",
+    "AGENTS.md",
+    "scripts/codex-child-model.mjs",
+    "scripts/run-marketplace-prompts.mjs",
+    "scripts/marketplace-native.mjs",
+    "scripts/marketplace-reviewer-host-client.mjs",
+    "tests/vitr-integration.test.mjs",
+    "tests/codex-child-model.test.mjs",
+    "tests/marketplace-reviewer-host-client.test.mjs",
+    "tests/vitr-removal.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/",
+    "clients/"
+  ],
+  "seal": "c0845c7dbe21cb6d00b84448bbd30de98a85ecd0487577f6c89f46c40185056e",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-10T20:51:29Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the pinned Vitr configuration and explicit engine/model/effort settings.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A2"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify fixed marketplace child model and reasoning effort independent of inherited settings.",
+      "target": "tests/codex-child-model.test.mjs"
+    },
+    {
+      "covers": [
+        "A3"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify request fields and fail-closed behavior using a stand-in socket host.",
+      "target": "tests/marketplace-reviewer-host-client.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A4"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Verify Vitr integration and package/version boundaries.",
+      "target": "tests/vitr-removal.test.mjs"
+    }
+  ],
+  "title": "Pin cheapest explicit Vitr reviewer and marketplace child model settings",
+  "verdict": "APPROVED"
+}

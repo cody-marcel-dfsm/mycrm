@@ -186,20 +186,20 @@ export function acceptanceVerdict(caseKind,answerStatus,failures) {
  const allFailures=failures.concat(completionErrors);
  return {status:allFailures.length===0?'PASS':'FAIL',reason:allFailures.join(',')};
 }
-export async function executeNative(catalog,item,config,release,model) {
+export async function executeNative(catalog,item,config,release,settings) {
  const base={product:catalog.product,transport_mode:'isolated_reviewer_https_host',id:item.id,prompt_sha256:digest(item.prompt),configuration_sha256:catalog.configuration_sha256,installed_version:release.version,release_commit:release.release_commit};
  try {
   const authority=await readFile(await externalAuthorityPath(config.fixture_authority_file));
   verifyAuthority(authority,config);
-  return await executeReviewerHost(catalog,item,config,release,model);
+  return await executeReviewerHost(catalog,item,config,release,settings);
  }catch{return {...base,status:'FAIL',reason:'native_execution_or_prerequisite_failed'};}
 }
 
-export async function nativeCatalog(load,config,verify,model,selected=[],execute=executeNative){
+export async function nativeCatalog(load,config,verify,settings,selected=[],execute=executeNative){
  const initial=await load(),cases=[];
  for(const id of initial.cases.map(row=>row.id).filter(id=>!selected.length||selected.includes(id))){
   let current,result;
-  try{current=await load();const item=current.cases.find(row=>row.id===id);result=item?await execute(current,item,config,await verify(current),model):{id,status:'FAIL',reason:'case_removed'};}
+  try{current=await load();const item=current.cases.find(row=>row.id===id);result=item?await execute(current,item,config,await verify(current),settings):{id,status:'FAIL',reason:'case_removed'};}
   catch(error){result={id,status:'FAIL',reason:error?.acceptance_reason==='installed_package_not_published'?error.acceptance_reason:'case_execution_or_prerequisite_failed',configuration_sha256:current?.configuration_sha256??initial.configuration_sha256};}
   cases.push(result);console.error(JSON.stringify({product:initial.product,id,status:result.status,reason:result.reason,native_calls:result.native_calls}));
  }

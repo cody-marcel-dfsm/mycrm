@@ -10,7 +10,10 @@ history = "Vault/docs/issues/"
 [reviewer]
 instructions = "tools/vitr-reviewer.md"
 engines = ["codex", "claude"]
-models = { codex = "gpt-6.1-sol" }
+# Owner direction, Cody, 2026-12-10: the reviewer runs in the "cheapest possible
+# mode, optimized for speed", naming each engine's model and lowest effort.
+models = { codex = "gpt-6-luna", claude = "claude-haiku-5-5" }
+efforts = { codex = "none", claude = "low" }
 
 [change_classes]
 docs_only = { tests = "changed" }

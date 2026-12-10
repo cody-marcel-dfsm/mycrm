@@ -37,16 +37,22 @@ export function verifyReviewerReceipt(receipt,{catalog,item,release,urlHash,revi
  return item.kind==='negative'?receipt.native_calls===0&&receipt.https_calls===0&&receipt.negative_bos_invocations===0:receipt.reviewer_scope_verified===true&&receipt.guard_verified===true&&receipt.https_calls>0;
 }
 
-export async function executeReviewerHost(catalog,item,config,release,model) {
+// settings names the child model and reasoning effort explicitly (scripts/codex-child-model.mjs);
+// the request carries both as top-level strings and is never sent without them.
+export function childSettingsValid(settings) {
+ return !!settings&&typeof settings==='object'&&typeof settings.model==='string'&&settings.model.trim()!==''&&typeof settings.reasoning_effort==='string'&&settings.reasoning_effort.trim()!=='';
+}
+export async function executeReviewerHost(catalog,item,config,release,settings) {
   const base={product:catalog.product,transport_mode:'isolated_reviewer_https_host',id:item.id,prompt_sha256:digest(item.prompt),configuration_sha256:catalog.configuration_sha256,installed_version:release.version,release_commit:release.release_commit};
   try {
+    if(!childSettingsValid(settings))throw new Error('reviewer_child_settings_missing');
     if(typeof config.reviewer_test_host_socket!=='string')throw new Error('reviewer_host_unavailable');
     const root=resolve(new URL('..',import.meta.url).pathname),path=resolve(config.reviewer_test_host_socket),rel=relative(root,path);
     if(!rel.startsWith('..')&&!isAbsolute(rel))throw new Error('reviewer_host_unavailable');
     const stat=await lstat(path);
     if(!stat.isSocket()||(stat.mode&0o077)!==0||(process.getuid&&stat.uid!==process.getuid()))throw new Error('reviewer_host_unavailable');
     const urlHash=createHash('sha256').update(config.reviewer_login_url).digest('hex');
-    const request={catalog,item,release_expected:{release_commit:release.release_commit,package_sha256:release.package_sha256,version:release.version,bos_dependency:{release_commit:release.dependency?.release_commit,package_sha256:release.dependency?.package_sha256}},model,reviewer_url_sha256:urlHash,reviewer_configuration_sha256:reviewerConfigurationDigest(config)};
+    const request={catalog,item,release_expected:{release_commit:release.release_commit,package_sha256:release.package_sha256,version:release.version,bos_dependency:{release_commit:release.dependency?.release_commit,package_sha256:release.dependency?.package_sha256}},model:settings.model,reasoning_effort:settings.reasoning_effort,reviewer_url_sha256:urlHash,reviewer_configuration_sha256:reviewerConfigurationDigest(config)};
     const receipt=await new Promise((done,reject)=>{
       const connection=createConnection(path);let data='';
       const timer=setTimeout(()=>{connection.destroy();reject(new Error('reviewer_host_timeout'));},360000);

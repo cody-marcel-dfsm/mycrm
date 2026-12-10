@@ -7,6 +7,10 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {digest} from '../scripts/marketplace-prompt-catalog.mjs';
 import {executeReviewerHost,verifyReviewerReceipt,safeReviewerReceipt,reviewerConfigurationDigest} from '../scripts/marketplace-reviewer-host-client.mjs';
+import {nativeCatalog} from '../scripts/marketplace-native.mjs';
+import {selectedSettings} from '../scripts/codex-child-model.mjs';
+
+const settings={model:'gpt-6-luna',reasoning_effort:'none'};
 
 const item={id:'positive-1',kind:'positive',prompt:'Use the exact configuration.\nKeep this punctuation!'};
 const catalog={product:'my-crm',version:'1.0.0',description:'Configured description',configuration_sha256:'catalog-digest',cases:[item]};
@@ -50,13 +54,13 @@ test('external capability receives exact configured inputs and returns a correla
   const server=createServer(connection=>{let text='';connection.on('data',chunk=>{text+=chunk;if(text.includes('\n')){request=JSON.parse(text);connection.end(JSON.stringify({...receipt,...hostMetadata})+'\n');}});});
   await new Promise(done=>server.listen(path,done));await chmod(path,0o600);
   try {
-    const result=await executeReviewerHost(catalog,item,{...config,reviewer_test_host_socket:path},release,'configured-model');
-    assert.equal(result.status,'PASS');assert.deepEqual(request.catalog,catalog);assert.deepEqual(request.item,item);assert.equal(request.reviewer_url_sha256,urlHash);
+    const result=await executeReviewerHost(catalog,item,{...config,reviewer_test_host_socket:path},release,settings);
+    assert.equal(result.status,'PASS');assert.equal(request.model,'gpt-6-luna');assert.equal(request.reasoning_effort,'none');assert.deepEqual(request.catalog,catalog);assert.deepEqual(request.item,item);assert.equal(request.reviewer_url_sha256,urlHash);
     for(const key of Object.keys(hostMetadata))assert.equal(Object.hasOwn(result,key),false,key);
     assert.equal(request.reviewer_configuration_sha256,reviewerHash);
     assert.doesNotMatch(JSON.stringify(request),/access_token|refresh_token|cookie|authorization|reviewer_login_url/);
     await chmod(path,0o666);
-    const denied=await executeReviewerHost(catalog,item,{...config,reviewer_test_host_socket:path},release,'configured-model');assert.equal(denied.status,'FAIL');
+    const denied=await executeReviewerHost(catalog,item,{...config,reviewer_test_host_socket:path},release,settings);assert.equal(denied.status,'FAIL');
   }finally{await new Promise(done=>server.close(done));await rm(directory,{recursive:true,force:true});}
 });
 test('sanitized host FAIL reason reaches the case result while internal metadata stays private',async()=>{
@@ -66,12 +70,41 @@ test('sanitized host FAIL reason reaches the case result while internal metadata
   const server=createServer(connection=>{let text='';connection.on('data',chunk=>{text+=chunk;if(text.includes('\n'))connection.end(JSON.stringify(failedReceipt)+'\n');});});
   await new Promise(done=>server.listen(path,done));await chmod(path,0o600);
   try {
-    const result=await executeReviewerHost(catalog,item,{...config,reviewer_test_host_socket:path},release,'configured-model');
+    const result=await executeReviewerHost(catalog,item,{...config,reviewer_test_host_socket:path},release,settings);
     assert.equal(result.status,'FAIL');
     assert.equal(result.reason,'reviewer_app_description_unvalidated');
     for(const key of Object.keys(hostMetadata))assert.equal(Object.hasOwn(result,key),false,key);
   }finally{await new Promise(done=>server.close(done));await rm(directory,{recursive:true,force:true});}
 });
 test('missing capability fails closed and performs no fallback authentication',async()=>{
-  const result=await executeReviewerHost(catalog,item,config,release,'configured-model');assert.equal(result.status,'FAIL');assert.equal(result.reason,'reviewer_host_unavailable_or_invalid');
+  const result=await executeReviewerHost(catalog,item,config,release,settings);assert.equal(result.status,'FAIL');assert.equal(result.reason,'reviewer_host_unavailable_or_invalid');
+});
+test('the runner path sends gpt-6-luna at reasoning effort none through nativeCatalog to the host as top-level strings',async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'crm-reviewer-settings-')),path=join(directory,'host.sock');const requests=[];
+  const server=createServer(connection=>{let text='';connection.on('data',chunk=>{text+=chunk;if(text.includes('\n')){requests.push(JSON.parse(text));connection.end(JSON.stringify(receipt)+'\n');}});});
+  await new Promise(done=>server.listen(path,done));await chmod(path,0o600);
+  const previous={model:process.env.CODEX_SELECTED_MODEL,effort:process.env.CODEX_SELECTED_REASONING_EFFORT};
+  process.env.CODEX_SELECTED_MODEL='gpt-6-astra';process.env.CODEX_SELECTED_REASONING_EFFORT='high';
+  try {
+    const hostConfig={...config,reviewer_test_host_socket:path};
+    const report=await nativeCatalog(async()=>catalog,hostConfig,async()=>release,await selectedSettings(),[],(current,row,cfg,verified,chosen)=>executeReviewerHost(current,row,cfg,verified,chosen));
+    assert.equal(report.status,'PASS');assert.equal(requests.length,1);
+    assert.equal(typeof requests[0].model,'string');assert.equal(typeof requests[0].reasoning_effort,'string');
+    assert.equal(requests[0].model,'gpt-6-luna');assert.equal(requests[0].reasoning_effort,'none');
+  }finally{
+    for(const [key,value] of [['CODEX_SELECTED_MODEL',previous.model],['CODEX_SELECTED_REASONING_EFFORT',previous.effort]])if(value===undefined)delete process.env[key];else process.env[key]=value;
+    await new Promise(done=>server.close(done));await rm(directory,{recursive:true,force:true});
+  }
+});
+test('missing or empty child settings fail the case without connecting to the host',async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'crm-reviewer-nosettings-')),path=join(directory,'host.sock');let connections=0;
+  const server=createServer(connection=>{connections++;connection.end(JSON.stringify(receipt)+'\n');});
+  await new Promise(done=>server.listen(path,done));await chmod(path,0o600);
+  try {
+    for(const chosen of [undefined,null,'gpt-6-luna',{model:'gpt-6-luna'},{reasoning_effort:'none'},{model:'',reasoning_effort:'none'},{model:'gpt-6-luna',reasoning_effort:' '},{model:'gpt-6-luna',reasoning_effort:null}]){
+      const result=await executeReviewerHost(catalog,item,{...config,reviewer_test_host_socket:path},release,chosen);
+      assert.equal(result.status,'FAIL');assert.equal(result.reason,'reviewer_host_unavailable_or_invalid');
+    }
+    assert.equal(connections,0);
+  }finally{await new Promise(done=>server.close(done));await rm(directory,{recursive:true,force:true});}
 });

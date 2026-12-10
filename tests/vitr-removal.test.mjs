@@ -52,8 +52,8 @@ test("the product's checks, helpers and emitted contract strings remain", async 
     "check:release": "node scripts/check-release.mjs", build: "node scripts/build-release.mjs", "vault:sync": "node scripts/vault.mjs sync",
     "vault:query": "node scripts/vault.mjs query", "acceptance:marketplace": "node scripts/run-marketplace-prompts.mjs",
     "install:local": "node scripts/codex-local-install.mjs install" })) assert.equal(scripts[name], command, name);
-  assert.match(await read("scripts/run-marketplace-prompts.mjs"), /import \{selectedModel\} from '\.\/codex-child-model\.mjs';/);
-  assert.match(await read("scripts/codex-child-model.mjs"), /export async function selectedModel/);
+  assert.match(await read("scripts/run-marketplace-prompts.mjs"), /import \{selectedSettings\} from '\.\/codex-child-model\.mjs';/);
+  assert.match(await read("scripts/codex-child-model.mjs"), /export async function selectedSettings/);
   for (const [path, marker] of [["scripts/check-privacy.mjs", "MYCRM_PRIVACY_CHECK=APPROVED"], ["scripts/check-release.mjs", "MYCRM_RELEASE_CHECK=APPROVED"],
     ["scripts/build-release.mjs", "MYCRM_RELEASE_BUILD=APPROVED"], ["scripts/check-boundary.mjs", "Repository and public-client boundary checks passed."],
     ["scripts/check-release.mjs", "my-crm.release/v1"]]) assert.ok((await read(path)).includes(marker), `${path} keeps ${marker}`);

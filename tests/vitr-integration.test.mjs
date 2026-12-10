@@ -8,7 +8,7 @@ import test from "node:test";
 import { workspace } from "./helpers/fake-git.mjs";
 import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
-const PIN = "d805424b87a45aa97eac9e0de188d9f1771a0051";
+const PIN = "0d281ef20d16376ac77ec122c5994974e1733441";
 const realPython = execFileSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).trim();
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
@@ -155,7 +155,7 @@ test("vitr.toml names the private corpus, the code, the runner and a determinist
   const config = JSON.parse(python("import json,sys\nfrom pathlib import Path\nfrom vitr import config\n" +
     "c=config.load(Path(sys.argv[1]))\nprint(json.dumps({'name':c.name,'specs':c.specs,'authorities':c.authorities," +
     "'decisions':c.decisions,'history':c.history,'indexes':sorted(c.indexes),'required_fields':c.required_fields,'instructions':c.instructions,'engines':c.engines," +
-    "'models':c.models,'classes':{k:v.tests for k,v in c.change_classes.items()},'include':c.code_include," +
+    "'models':c.models,'efforts':c.efforts,'classes':{k:v.tests for k,v in c.change_classes.items()},'include':c.code_include," +
     "'exclude':c.code_exclude,'runner':c.runner,'layers':c.layers,'effects':c.protected_effects," +
     "'policies':{k:[v.allow,v.decides] for k,v in c.policies.items()}}))", line));
   assert.equal(config.name, "my-crm");
@@ -167,6 +167,9 @@ test("vitr.toml names the private corpus, the code, the runner and a determinist
   assert.deepEqual(config.required_fields, {});
   assert.equal(config.instructions, "tools/vitr-reviewer.md");
   assert.deepEqual(config.engines, ["codex", "claude"]);
+  // Owner direction, Cody, 2026-12-10: "cheapest possible mode, optimized for speed".
+  assert.deepEqual(config.models, { codex: "gpt-6-luna", claude: "claude-haiku-5-5" });
+  assert.deepEqual(config.efforts, { codex: "none", claude: "low" });
   assert.deepEqual(config.classes, { docs_only: "changed", bug_fix: "spec", deep_bug_fix: "spec", feature: "spec" });
   assert.deepEqual(config.include, ["**"]);
   assert.deepEqual(config.exclude, ["specs/**", "README.md", "LICENSE", "NOTICE"]);

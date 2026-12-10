@@ -8,6 +8,14 @@ My CRM's reviewer is [Vitr](https://github.com/cody-marcel-dfsm/vitr), run as
 Owner direction, Cody, 2026-11-29: "At this point, I don't care about the old
 reviewer. Fix it, please." My CRM adopted Vitr and removed its old reviewer entirely.
 
+Owner direction, Cody, 2026-12-10: Vitr's reviewer and every model process run in the
+"cheapest possible mode, optimized for speed", naming the model and lowest effort
+explicitly and never inheriting a CLI default. `vitr.toml` `[reviewer]` runs codex first
+with `gpt-6-luna` at effort `none` (its lowest), then claude with `claude-haiku-5-5` at
+effort `low` (the claude CLI's lowest); measured Vitr reviews took 20.8 s and 28.8 s.
+Marketplace prompt acceptance (`scripts/codex-child-model.mjs`) names `gpt-6-luna` at
+reasoning effort `none` the same way and sends both to the reviewer host.
+
 Every change follows one flow on canonical `main`:
 
 1. Sync by linear replay: `git fetch --all --tags`, confirm that no commit in
