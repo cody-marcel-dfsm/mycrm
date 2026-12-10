@@ -123,8 +123,9 @@ async function files(directory) {
 
 // Runs argv in the arrangement with only `writable` mounted writable; returns its outputs.
 async function arranged(line, writable, argv, {venv = null, extra = [], git = realGit, env = {}} = {}) {
-  // Scratch output folders live under this checkout's Git-ignored Vault/tmp/build-project/.
-  const parent = path.join(fileURLToPath(root), "Vault/tmp/build-project");
+  // Scratch output folders hold Vitr state, candidate copies and their links: they live in this
+  // checkout's root .vitr/tmp/build-project/, which the privacy scan other test files run skips.
+  const parent = path.join(fileURLToPath(root), ".vitr/tmp/build-project");
   await mkdir(parent, {recursive: true});
   const scratch = await mkdtemp(path.join(parent, "host-"));
   try {
@@ -161,17 +162,16 @@ test("output mounts land on folders the checkout does not have yet, and authored
   if (process.env[NESTED] === "1") return;
   await access(BWRAP).catch(() => assert.fail("The host arrangement needs bubblewrap at " + BWRAP));
   // A plain fixture folder, not a copy of this line: neither output folder exists yet. Git's one
-  // read, check-ignore, answers from its .gitignore in-process; no repository is created.
+  // read, check-ignore, answers in-process for an ignore list of dist/ and .vitr/; no repository
+  // is created.
   const line = await workspace(t, "build-project");
-  await writeFile(path.join(line, ".gitignore"), "dist/\n.vitr/\n");
   await writeFile(path.join(line, "README.md"), "authored\n");
-  const calls = [];
+  const ignored = ["dist/", ".vitr/"], calls = [];
   const git = async (args, cwd) => {
     calls.push(args);
     assert.equal(cwd, line);
     assert.deepEqual(args.slice(0, 3), ["check-ignore", "-q", "--"], `unexpected git ${args.join(" ")}`);
-    const ignore = (await readFile(path.join(line, ".gitignore"), "utf8")).split("\n").filter(Boolean);
-    return ignore.includes(args[3]);
+    return ignored.includes(args[3]);
   };
   for (const name of OUTPUTS) assert.equal(await present(path.join(line, name)), false, `${name} starts absent`);
   await assert.rejects(ensureOutput(line, "src", git), /tracked source/);

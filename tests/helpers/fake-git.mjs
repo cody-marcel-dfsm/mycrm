@@ -22,6 +22,16 @@ export async function workspace(t, workflow) {
   return dir;
 }
 
+// A fresh folder for working files that hold identity-shaped values, symbolic links or Vitr state,
+// which the privacy scan of this checkout must never meet while other test files run it: the
+// checkout's own root .vitr/tmp/<workflow>/, Git-ignored local tooling state that scan skips.
+export async function stateWorkspace(t, workflow) {
+  const dir = join(line, ".vitr/tmp", workflow, randomBytes(8).toString("hex"));
+  await mkdir(dir, { recursive: true });
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
 export class FakeRepository {
   constructor(workdir) {
     this.workdir = workdir;

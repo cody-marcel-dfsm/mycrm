@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import {checkBoundary} from "../scripts/check-boundary.mjs";
 import {checkPrivacy} from "../scripts/check-privacy.mjs";
-import {workspace} from "./helpers/fake-git.mjs";
+import {stateWorkspace} from "./helpers/fake-git.mjs";
 
 // An in-process fake of the two Git reads both scans make: `checkout` is the one checkout's root
 // (or null outside any checkout) and `tracked` the files Git tracks there. Unknown commands fail.
@@ -31,7 +31,8 @@ function fakeGit() {
 }
 
 async function fixture(t) {
-  const root = await workspace(t, "privacy-native-provenance");
+  // Its identity-shaped values stay out of the privacy scan other test files run on this checkout.
+  const root = await stateWorkspace(t, "privacy-native-provenance");
   await mkdir(path.join(root, "Vault/tmp"), {recursive: true});
   const write = async (name, value) => { const filename = path.join(root, name); await mkdir(path.dirname(filename), {recursive: true}); await writeFile(filename, typeof value === "string" ? value : JSON.stringify(value)); return filename; };
   const fake = fakeGit();
