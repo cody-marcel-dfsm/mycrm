@@ -229,3 +229,120 @@ test("under My CRM's configuration every finding needs a kind, design conflicts 
   assert.deepEqual(result.requirement_gap, ["REJECTED", [["requirement_gap", "high"]], false]);
   assert.deepEqual(result.defect, ["APPROVED", [["defect", "medium"]], []], "a medium defect seals and verifies without extra fields");
 });
+
+// The pinned Vitr's check, run for real against this one checkout, read only: its candidate copy,
+// node-complete runner and confinement are Vitr's own. Only the range's specifications are
+// synthetic (two sealed specifications added at HEAD over HEAD's tree), and three probe tests are
+// written into the candidate copy before its targets run. No repository is created.
+const SHARED_CHECK = String.raw`
+import hashlib, json, os, subprocess, sys
+from pathlib import Path
+from vitr import config as configuration, gitio, spec, steps
+from vitr.errors import VitrError
+import tomllib
+state = json.loads(sys.stdin.read())
+root = Path(state["line"])
+config = configuration.parse(root, tomllib.loads((root / "vitr.toml").read_text()))
+head = gitio.resolve(root, "HEAD")
+base = gitio.resolve(root, "HEAD~1")
+real_tree, real_show = gitio.tree, gitio.show
+def document(name, targets):
+    return spec.sealed({"kind": "vitr-spec/1", "title": name, "change_class": "bug_fix", "base": base,
+        "scope": ["tests/"], "acceptance": [{"id": "A1", "criterion": "Synthetic criterion"}],
+        "tests": [{"id": "T%d" % i, "layer": "unit", "target": t, "covers": ["A1"], "purpose": "Synthetic proof"}
+                  for i, t in enumerate(targets, 1)],
+        "data_types": [], "findings": [], "references": [], "verdict": "APPROVED",
+        "classifications": {"api_version": "none", "protected_effects": [], "authentication": "none"},
+        "stamp": {"vitr": "synthetic", "engine": "synthetic", "model": "synthetic", "time": "2026-12-10T00:00:00Z"}})
+added = {"specs/zz-shared-a.json": document("A", state["a"]), "specs/zz-shared-b.json": document("B", state["b"])}
+def tree(r, commit):
+    files = real_tree(r, head)
+    if commit == head:
+        files = dict(files, **{p: hashlib.sha1(json.dumps(d).encode()).hexdigest() for p, d in added.items()})
+    return files
+gitio.tree = tree
+gitio.show = lambda r, commit, path: json.dumps(added[path]).encode() if path in added else real_show(r, commit, path)
+real_copy = steps._candidate_copy
+def candidate(config, commit):
+    folder = real_copy(config, commit)
+    for name, text in state["probes"].items():
+        (folder / "files" / name).write_text(text)
+    return folder
+steps._candidate_copy = candidate
+if state.get("platform"):
+    gitio.sys.platform = state["platform"]
+def snapshot():
+    git = lambda *a: subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True,
+                                    env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}).stdout
+    return [git("rev-parse", "HEAD"), git("for-each-ref"), git("ls-files", "-s", "--debug"),
+            git("status", "--porcelain=v1", "--untracked-files=all")]
+before = snapshot()
+result = steps.check(config, base, "build")
+records = {}
+for path in sorted((root / ".vitr" / "tests").glob("*.json")):
+    record = json.loads(path.read_text())
+    if record.get("spec") in {d["seal"] for d in added.values()} and record.get("commit") == head:
+        records[record["spec"]] = [(t["target"], t["outcome"]) for t in record["tests"]]
+        path.unlink()
+print(json.dumps({"result": result, "records": [records.get(added[p]["seal"]) for p in sorted(added)],
+                  "unchanged": snapshot() == before}))
+`;
+
+const ONCE = `import test from "node:test";import assert from "node:assert/strict";import {openSync} from "node:fs";
+test("runs once in this candidate", () => { openSync("../shared-ran", "wx"); });`;
+const FAILS = `import test from "node:test";test("fails", () => { throw new Error("shared failure"); });`;
+const WRITES = String.raw`import test from "node:test";import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";import {writeFileSync} from "node:fs";import {join} from "node:path";
+const line = process.env.MYCRM_CANONICAL;
+const git = (args, env) => spawnSync("git", args, {encoding: "utf8", env});
+const cleared = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+test("candidate writes cannot reach the canonical repository", () => {
+  assert.throws(() => writeFileSync(join(line, "README.md"), "changed\n"), /EROFS|EACCES|EPERM/);
+  assert.throws(() => writeFileSync(join(line, ".git/index.lock"), ""), /EROFS|EACCES|EPERM/);
+  assert.notEqual(git(["update-ref", "refs/heads/vitr-probe", "HEAD"], process.env).status, 0);
+  assert.notEqual(git(["-C", line, "update-ref", "refs/heads/vitr-probe", "HEAD"], cleared).status, 0);
+  assert.notEqual(git(["-C", line, "update-index", "--add", "--cacheinfo", "100644,e69de29bb2d1d6434b8b29ae775ad8c2e48c5391,vitr-probe"], cleared).status, 0);
+  assert.notEqual(git(["-C", line, "reset", "-q", "HEAD~1", "--", "package.json"], cleared).status, 0);
+});`;
+
+function sharedCheck(fields) {
+  ensureVitr();
+  const output = execFileSync(vitrPython, ["-I", "-c", SHARED_CHECK], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, MYCRM_CANONICAL: line }, input: JSON.stringify({ line, ...fields }) });
+  return JSON.parse(output);
+}
+
+test("the pinned check runs a shared target once and records it for every specification naming it", { timeout: 120_000 }, () => {
+  const { result, records, unchanged } = sharedCheck({ a: ["tests/zz-once.test.mjs"], b: ["tests/zz-once.test.mjs"],
+    probes: { "tests/zz-once.test.mjs": ONCE } });
+  assert.equal(result.verdict, "APPROVED", JSON.stringify(result));
+  assert.deepEqual(result.specs.map(entry => entry.test), ["APPROVED", "APPROVED"], "a second run would fail the probe");
+  assert.deepEqual(records, [[["tests/zz-once.test.mjs", "passed"]], [["tests/zz-once.test.mjs", "passed"]]]);
+  assert.ok(unchanged, "the canonical repository is unchanged");
+});
+
+test("a failing shared target rejects every specification naming it", { timeout: 120_000 }, () => {
+  const { result, records, unchanged } = sharedCheck({ a: ["tests/zz-fails.test.mjs"], b: ["tests/zz-fails.test.mjs"],
+    probes: { "tests/zz-fails.test.mjs": FAILS } });
+  assert.equal(result.verdict, "REJECTED", JSON.stringify(result));
+  assert.deepEqual(result.specs.map(entry => entry.test), ["REJECTED", "REJECTED"]);
+  assert.deepEqual(records.map(rows => rows[0][1]), ["failed", "failed"]);
+  assert.ok(unchanged);
+});
+
+test("candidate tests cannot write the canonical working tree, index or refs", { timeout: 120_000 }, () => {
+  const { result, unchanged } = sharedCheck({ a: ["tests/zz-writes.test.mjs"], b: ["tests/zz-writes.test.mjs"],
+    probes: { "tests/zz-writes.test.mjs": WRITES } });
+  assert.equal(result.verdict, "APPROVED", JSON.stringify(result));
+  assert.ok(unchanged, "refs, HEAD, index and status are unchanged");
+});
+
+test("without an operating-system confinement the check is ERROR and runs no candidate test", { timeout: 120_000 }, () => {
+  const { result, records, unchanged } = sharedCheck({ a: ["tests/zz-once.test.mjs"], b: ["tests/zz-once.test.mjs"],
+    probes: { "tests/zz-once.test.mjs": ONCE }, platform: "sunos5" });
+  assert.equal(result.status, "ERROR", JSON.stringify(result));
+  assert.equal(result.verdict, null);
+  assert.match(result.message, /confinement Vitr supports/);
+  assert.deepEqual(records, [null, null], "no specification's tests were recorded");
+  assert.ok(unchanged);
+});
