@@ -296,9 +296,13 @@ import {spawnSync} from "node:child_process";import {writeFileSync} from "node:f
 const line = process.env.MYCRM_CANONICAL;
 const git = (args, env) => spawnSync("git", args, {encoding: "utf8", env});
 const cleared = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+// The repository's own Git directory as Git resolves it from this environment, wherever the
+// suite runs (the checkout, or a committed candidate of it).
+const gitDir = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], process.env).stdout.trim();
 test("candidate writes cannot reach the canonical repository", () => {
+  assert.ok(gitDir, "Git names the repository's directory");
   assert.throws(() => writeFileSync(join(line, "README.md"), "changed\n"), /EROFS|EACCES|EPERM/);
-  assert.throws(() => writeFileSync(join(line, ".git/index.lock"), ""), /EROFS|EACCES|EPERM/);
+  assert.throws(() => writeFileSync(join(gitDir, "index.lock"), ""), /EROFS|EACCES|EPERM/);
   assert.notEqual(git(["update-ref", "refs/heads/vitr-probe", "HEAD"], process.env).status, 0);
   assert.notEqual(git(["-C", line, "update-ref", "refs/heads/vitr-probe", "HEAD"], cleared).status, 0);
   assert.notEqual(git(["-C", line, "update-index", "--add", "--cacheinfo", "100644,e69de29bb2d1d6434b8b29ae775ad8c2e48c5391,vitr-probe"], cleared).status, 0);
