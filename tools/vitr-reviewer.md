@@ -43,8 +43,13 @@ implementation gaps and open questions.
 - **Authentication impact.** Classify authentication impact for every change that affects login,
   OAuth, tokens, refresh, consent, connection ownership or authorization enforcement. A filename
   or a passing suite alone never establishes that authentication is unchanged.
-- **Git history.** Any reset, rebase, force-push, amend or other rewrite of a published or
-  recorded commit. Repairs move forward with new commits.
+- **Git history.** Any reset, rebase, force-push, amend, squash, reorder or other rewrite of a
+  protected commit (one reachable from any remote-tracking ref or tag), any
+  non-fast-forward update of a published ref, and any merge commit on `main`. The sync's
+  guarded `git rebase origin/main`, which replays only unprotected commits in their order
+  onto the fetched `origin/main`, and the release tool's lease-protected release-ref
+  creation and verified fast-forward of `main` are the expected history operations.
+  Repairs move forward with new commits.
 - **Builds and spending.** Model steps added to a build, or new paid services, spending
   commitments or material cost increases without the owner's explicit approval.
 

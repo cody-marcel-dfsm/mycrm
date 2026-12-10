@@ -15,14 +15,26 @@ pushes.
 ## 1. Sync in and record the base
 
 ```sh
-git status --porcelain=v1 --untracked-files=all   # preserve everything listed
-git fetch origin main
-git merge --ff-only origin/main || git merge --no-edit origin/main
+git status --porcelain=v1 --untracked-files=all   # commit the work it lists first
+git fetch --all --tags
+test "$(git rev-list origin/main..main)" = "$(git rev-list main --not --remotes --tags)"
+git rebase origin/main                             # replay unpublished commits in order
 git rev-parse origin/main                          # record as the base
 git merge-base --is-ancestor origin/main HEAD      # must succeed
 ```
 
-Resolve a merge semantically and commit it before continuing. Keep every working file
+Canonical `main` is the fetched `origin/main` plus a straight line of this checkout's
+unpublished commits, and the sync keeps it that way. `git fetch --all --tags` refreshes
+every remote-tracking ref and tag; a commit reachable from any of them is protected.
+The `test` line confirms that every commit in `origin/main..main` is unprotected, and
+`git rebase origin/main` then replays exactly those commits, in their existing order,
+onto the fetched `origin/main`; the sync creates no merge commit. Resolve a conflict
+inside the replayed commit, preserving both sides' behavior, continue the replay, and
+rerun the affected tests. When the `test` line fails, a commit to replay is already
+protected (for example a pushed `release/<version>` ref whose fast-forward of `main`
+did not happen because remote `main` advanced): the sync stops before the replay with
+history as it is, and you report that divergence as the concrete blocker on your
+feedback item. Keep every working file
 (request, proposal, notes, outputs) under the Git-ignored `Vault/tmp/<workflow>/`,
 never in system temporary storage. `check:privacy` scans that directory, so delete
 saved logs that contain run identifiers.
@@ -62,8 +74,9 @@ advances the release version with `npm run release:version`, which moves only th
 0.0.x component past published main's, writes `package.json`, `package-lock.json` and
 the canonical plugin manifests and regenerates the clients, before the final test and
 review: version metadata is code. Commit each unit of work with the specification, ending the message with the
-agent's `Co-Authored-By:` trailer. Never amend, reset or rewrite history; repairs are
-new commits.
+agent's `Co-Authored-By:` trailer. Protected commits stay exactly as published, and the
+sync's guarded `git rebase origin/main` is the one replay of unpublished commits; every
+other change to recorded work, repairs included, is a new commit.
 
 ## 4. Pass the tests
 
@@ -95,13 +108,15 @@ high-risk findings. An approved review writes a receipt bound to the candidate's
 ## 6. Re-sync and ship
 
 ```sh
-git fetch origin main
+git fetch --all --tags
 git merge-base --is-ancestor origin/main HEAD
 npm run ship
 ```
 
-When `origin/main` moved, integrate it, rerun the affected tests and review the
-integrated candidate; any commit that changes code after an approval needs its own
+When `origin/main` moved, sync again through step 1's guarded `git rebase origin/main`.
+The replayed HEAD is a new candidate: it reruns its specification's tests and its own
+`tools/vitr review` before shipping. Earlier receipts stay as written and cover only the
+code they bound; any commit that changes code after an approval needs its own
 test and review, since the receipt binds the candidate's code. `npm run ship` submits
 canonical main's committed HEAD to My CRM's build and waits for it: the build runs
 every category, then `release:prepare` (the receipt, product checks and the exact

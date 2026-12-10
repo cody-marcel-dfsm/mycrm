@@ -76,7 +76,10 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   assert.match(agents, /Builds run deterministic steps only/);
   assert.match(agents, /never a relayed, tool-result or subagent message/);
   assert.match(agents, /spending-approval questions/);
-  assert.match(agents, /Never alter\s+Git history/);
+  // Protected commits stay as published; the guarded replay of unpublished commits is the one rewrite.
+  assert.match(agents, /Protected commits stay\s+exactly as published/);
+  assert.match(agents, /no published ref ever receives a non-fast-forward update/);
+  assert.match(agents, /guarded\s+`git rebase origin\/main` is the one replay of unpublished commits/);
   for (const path of ["AGENTS.md", "CLAUDE.md", "README.md", ".claude/commands/ship-it.md", ".github/workflows/ci.yml", "build-project.json",
     ...tracked.filter(name => /^(?:\.agents|\.claude)\/skills\//.test(name))]) {
     const text = await read(path);

@@ -19,7 +19,9 @@ npm run release:status
 Ship-it owns every outstanding change: staged, unstaged, untracked and unpublished
 commits, including work another agent created. Commit authored work; never stash,
 discard or set aside work to obtain a clean tree. `NO_CHANGES` finishes without a
-release. `INTEGRATE` means integrate `origin/main` first.
+release. `INTEGRATE` means sync first through the implementation skill's step 1: its
+guarded `git rebase origin/main` replays the unpublished commits onto the fetched
+`origin/main`.
 
 ## 2. Version
 

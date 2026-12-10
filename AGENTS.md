@@ -10,7 +10,17 @@ reviewer. Fix it, please." My CRM adopted Vitr and removed its old reviewer enti
 
 Every change follows one flow on canonical `main`:
 
-1. Sync: `git fetch origin` and integrate `origin/main` into `main`.
+1. Sync by linear replay: `git fetch --all --tags`, confirm that no commit in
+   `origin/main..main` is protected (`git rev-list origin/main..main` equals
+   `git rev-list main --not --remotes --tags`), then `git rebase origin/main`, which
+   replays exactly those unpublished commits in their existing order onto the fetched
+   `origin/main`. Canonical `main` is the fetched `origin/main` plus a straight line of
+   unpublished commits, and the sync creates no merge commit. Resolve a conflict inside
+   the replayed commit and rerun the affected tests; the replayed HEAD is a new
+   candidate that runs its specification's tests and its own review before shipping.
+   When a commit to replay is protected, the sync stops before the replay with history
+   as it is, and you report that divergence as the concrete blocker on your
+   feedback item.
 2. Write the proposal (**Problem**, **Cause**, **Recommended change**, at most three
    concise sentences each) under `Vault/tmp/<workflow>/` and run
    `tools/vitr propose <file>`. On approval Vitr writes a sealed specification to
@@ -19,8 +29,13 @@ Every change follows one flow on canonical `main`:
    specification through `tools/vitr propose --revise <spec> <file>`. Use
    `tools/vitr ask "<question>"` for architecture questions.
 3. Implement within the specification's scope and commit the specification with the
-   change. Commit every unit of work; commits need no review verdict. Never alter
-   Git history; repairs move forward with new commits. A change to be released also
+   change. Commit every unit of work; commits need no review verdict. A commit
+   reachable from any remote-tracking ref or tag is protected. Protected commits stay
+   exactly as published, no published ref ever receives a non-fast-forward update,
+   and the release tool's lease-protected creation of a new `release/<version>` ref
+   and its verified fast-forward of `main` stay as they are. Step 1's guarded
+   `git rebase origin/main` is the one replay of unpublished commits; repairs move
+   forward with new commits. A change to be released also
    advances the release version with `npm run release:version` before step 4: version
    metadata is code, and the receipt binds the final candidate's code.
 4. Run `npm test` and `tools/vitr test <spec>`. Vitr runs exactly the specification's
