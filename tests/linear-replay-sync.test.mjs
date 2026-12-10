@@ -2,10 +2,10 @@
 // Canonical main syncs by a guarded linear replay of its unprotected commits onto the fetched
 // origin/main. The instructions say so in every copy, and the documented sync block itself
 // replays in order, or stops before rebasing when a commit to replay is already protected.
+// The block runs against a recording fake Git runner with scripted results: no repository is
+// created (owner direction, Cody, 2026-12-10: "we don't have throw away repositories").
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -86,84 +86,147 @@ test("every copy of the instructions states the guarded linear replay and no mer
   }
 });
 
-// Synthetic repositories: a bare origin, a canonical checkout and a second clone that advances origin/main.
-async function arrangement(t) {
-  const root = await mkdtemp(join(tmpdir(), "mycrm-linear-replay-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Synthetic",
-    GIT_AUTHOR_EMAIL: "synthetic@example.invalid", GIT_COMMITTER_NAME: "Synthetic", GIT_COMMITTER_EMAIL: "synthetic@example.invalid" };
-  const at = dir => (...args) => execFileSync("git", ["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args],
-    { cwd: join(root, dir), env, encoding: "utf8", stdio: "pipe" }).trim();
-  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", join(root, "origin.git")], { env });
-  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", join(root, "mirror.git")], { env });
-  execFileSync("git", ["clone", "--quiet", join(root, "origin.git"), join(root, "line")], { env, stdio: "pipe" });
-  const line_ = at("line");
-  const commit = async (git, dir, name) => {
-    await writeFile(join(root, dir, `${name}.txt`), `${name}\n`);
-    git("add", `${name}.txt`);
-    git("commit", "--quiet", "-m", name);
-    return git("rev-parse", "HEAD");
-  };
-  line_("checkout", "--quiet", "-b", "main");
-  await commit(line_, "line", "base");
-  line_("push", "--quiet", "origin", "main");
-  execFileSync("git", ["clone", "--quiet", join(root, "origin.git"), join(root, "other")], { env, stdio: "pipe" });
-  const other = at("other");
-  const advance = async () => { await commit(other, "other", "remote-advance"); other("push", "--quiet", "origin", "main"); };
-  // The block stops on its own, whatever the caller's shell options.
-  const sync = (block, options = []) => spawnSync("sh", [...options, "-c", block], { cwd: join(root, "line"), env, encoding: "utf8" });
-  return { root, line: line_, commit: name => commit(line_, "line", name), advance, sync };
+// A small interpreter for exactly the shell the sync block uses: statements of `&&` chains whose
+// commands are `git ...` or `test "$(git ...)" = "$(git ...)"`, with `#` comments. Anything
+// else fails the test, so the block cannot grow a construct this check does not understand.
+function words(text) {
+  const out = [];
+  let at = 0;
+  while (at < text.length) {
+    if (/\s/.test(text[at])) { at++; continue; }
+    if (text[at] === '"') {
+      const end = text.indexOf('"', at + 1);
+      assert.ok(end > at, `unterminated quote in ${text}`);
+      out.push({ quoted: text.slice(at + 1, end) });
+      at = end + 1;
+      continue;
+    }
+    let end = at;
+    while (end < text.length && !/\s/.test(text[end])) end++;
+    const word = text.slice(at, end);
+    assert.doesNotMatch(word, /[;|<>`$()]/, `unsupported shell syntax: ${word}`);
+    out.push({ word });
+    at = end;
+  }
+  return out;
 }
 
-test("the documented sync replays unprotected commits in order onto the advanced origin/main", async t => {
-  const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
-  const r = await arrangement(t);
-  await r.commit("first");
-  await r.commit("second");
-  await r.advance();
-  const result = r.sync(block);
-  assert.equal(result.status, 0, result.stderr);
-  const subjects = r.line("log", "--format=%s", "main").split("\n");
-  assert.deepEqual(subjects, ["second", "first", "remote-advance", "base"], "linear, in the original order, on the fetched baseline");
-  assert.equal(r.line("rev-list", "--merges", "--count", "main"), "0", "no merge commit");
-  r.line("merge-base", "--is-ancestor", "origin/main", "main");
+function gitWords(text) {
+  const list = words(text).map(item => { assert.ok("word" in item, `unexpected quoting in ${text}`); return item.word; });
+  assert.equal(list[0], "git", `only git commands run: ${text}`);
+  return list.slice(1).join(" ");
+}
+
+function parse(block) {
+  const statements = [];
+  let current = [];
+  for (const raw of block.split("\n")) {
+    const text = raw.replace(/\s+#.*$/, "").trim();
+    if (!text) continue;
+    const continued = text.endsWith("&&");
+    const body = continued ? text.slice(0, -2).trim() : text;
+    assert.doesNotMatch(body, /&&|\|\||;/, `one command per line: ${body}`);
+    if (body.startsWith("test ")) {
+      const match = /^test "\$\((git [^)]*)\)" = "\$\((git [^)]*)\)"$/.exec(body);
+      assert.ok(match, `the test line compares two git outputs: ${body}`);
+      current.push({ test: [gitWords(match[1]), gitWords(match[2])] });
+    } else {
+      current.push({ git: gitWords(body) });
+    }
+    if (!continued) { statements.push(current); current = []; }
+  }
+  assert.deepEqual(current, [], "the block ends with a complete statement");
+  return statements;
+}
+
+// Runs the parsed block with `results` (git argument string -> {status, stdout}); every call is
+// recorded. `errexit` models sh -e: a failing statement whose failure is its last command exits.
+function execute(statements, results, { errexit = false } = {}) {
+  const calls = [];
+  const git = args => {
+    calls.push(args);
+    assert.ok(args in results, `the block ran an unscripted command: git ${args}`);
+    return { status: 0, stdout: "", ...results[args] };
+  };
+  let status = 0;
+  for (const statement of statements) {
+    status = 0;
+    let failedAt = -1;
+    for (const [index, command] of statement.entries()) {
+      if (command.git) status = git(command.git).status;
+      else {
+        const [left, right] = command.test.map(git);
+        status = left.stdout.trim() === right.stdout.trim() ? 0 : 1;
+      }
+      if (status !== 0) { failedAt = index; break; }
+    }
+    if (errexit && status !== 0 && failedAt === statement.length - 1) break;
+  }
+  return { status, calls };
+}
+
+const STATUS = "status --porcelain=v1 --untracked-files=all";
+const FETCH = "fetch --all --tags";
+const RANGE = "rev-list origin/main..main";
+const UNPROTECTED = "rev-list main --not --remotes --tags";
+const REBASE = "rebase origin/main";
+const BASE = "rev-parse origin/main";
+const ANCESTRY = "merge-base --is-ancestor origin/main HEAD";
+const LOCAL = "b".repeat(40) + "\n" + "a".repeat(40) + "\n";
+const ORIGIN = "c".repeat(40) + "\n";
+const ok = (stdout = "") => ({ status: 0, stdout });
+const failed = { status: 1, stdout: "" };
+// The scripted results of a sync whose two local commits are unprotected and replay cleanly.
+const clean = () => ({ [STATUS]: ok(), [FETCH]: ok(), [RANGE]: ok(LOCAL), [UNPROTECTED]: ok(LOCAL), [REBASE]: ok(),
+  [BASE]: ok(ORIGIN), [ANCESTRY]: ok() });
+const block = async () => parse(syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md")));
+
+test("the documented sync runs status, fetch, the protection check, the replay, the base record and the ancestry check in order", async () => {
+  const statements = await block();
+  assert.equal(statements.length, 2, "the status listing, then one && chain");
+  assert.deepEqual(statements[0], [{ git: STATUS }]);
+  assert.deepEqual(statements[1], [{ git: FETCH }, { test: [RANGE, UNPROTECTED] }, { git: REBASE }, { git: BASE }, { git: ANCESTRY }]);
+  for (const errexit of [false, true]) {
+    const result = execute(statements, clean(), { errexit });
+    assert.equal(result.status, 0);
+    assert.deepEqual(result.calls, [STATUS, FETCH, RANGE, UNPROTECTED, REBASE, BASE, ANCESTRY]);
+  }
 });
 
-for (const [label, protect] of [
-  ["a pushed release branch of origin", async r => r.line("push", "--quiet", "origin", "main:refs/heads/release/0.0.9")],
-  ["a fetched tag", async r => { r.line("tag", "0.0.9"); r.line("push", "--quiet", "origin", "0.0.9"); r.line("tag", "-d", "0.0.9"); }],
-  ["a second remote's branch", async r => { r.line("remote", "add", "mirror", join(r.root, "mirror.git")); r.line("push", "--quiet", "mirror", "main:refs/heads/held"); }],
+for (const [label, unprotected] of [
+  ["a pushed release branch of origin", ""],
+  ["a fetched tag", "b".repeat(40) + "\n"],
+  ["a second remote's branch", "a".repeat(40) + "\n"],
 ]) {
-  for (const options of [[], ["-e"]]) {
-    test(`the documented sync stops before rebasing when ${label} holds a commit to replay (sh ${options.join(" ") || "without -e"})`, async t => {
-      const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
-      const r = await arrangement(t);
-      await r.commit("held");
-      await protect(r);
-      await r.advance();
-      const before = r.line("rev-parse", "main");
-      const result = r.sync(block, options);
+  for (const errexit of [false, true]) {
+    test(`the documented sync stops before rebasing when ${label} holds a commit to replay (sh ${errexit ? "-e" : "without -e"})`, async () => {
+      // Protected commits drop out of `main --not --remotes --tags`, so the two lists differ.
+      const results = { ...clean(), [UNPROTECTED]: ok(unprotected) };
+      const result = execute(await block(), results, { errexit });
       assert.notEqual(result.status, 0, "the sync reports failure");
-      assert.equal(r.line("rev-parse", "main"), before, "main is unchanged");
-      assert.equal(r.line("rev-list", "--merges", "--count", "main"), "0");
-      assert.equal(r.line("status", "--porcelain=v1"), "", "no replay in progress");
+      assert.deepEqual(result.calls, [STATUS, FETCH, RANGE, UNPROTECTED], "no replay, base record or ancestry check after the guard");
     });
   }
 }
 
-for (const advanced of [false, true]) {
-  test(`the documented sync fails and stops before rebasing when the fetch fails (${advanced ? "stale" : "current"} origin/main)`, async t => {
-    const block = syncBlock(await read(".agents/skills/my-crm-implementation/SKILL.md"));
-    const r = await arrangement(t);
-    await r.commit("local");
-    if (advanced) { await r.advance(); r.line("fetch", "--quiet", "origin"); }
-    await r.commit("after-fetch");
-    r.line("remote", "set-url", "origin", join(r.root, "missing.git"));
-    const before = r.line("rev-parse", "main");
-    for (const options of [[], ["-e"]]) {
-      const result = r.sync(block, options);
-      assert.notEqual(result.status, 0, `the sync reports failure (sh ${options.join(" ") || "without -e"})`);
-      assert.equal(r.line("rev-parse", "main"), before, "main is unchanged");
-    }
-  });
+for (const [label, failure, ran] of [
+  ["the fetch fails", FETCH, [STATUS, FETCH]],
+  ["the replay stops on a conflict", REBASE, [STATUS, FETCH, RANGE, UNPROTECTED, REBASE]],
+  ["the base cannot be recorded", BASE, [STATUS, FETCH, RANGE, UNPROTECTED, REBASE, BASE]],
+  ["origin/main is not an ancestor of HEAD", ANCESTRY, [STATUS, FETCH, RANGE, UNPROTECTED, REBASE, BASE, ANCESTRY]],
+]) {
+  for (const errexit of [false, true]) {
+    test(`the documented sync fails at its first failure when ${label} (sh ${errexit ? "-e" : "without -e"})`, async () => {
+      const result = execute(await block(), { ...clean(), [failure]: failed }, { errexit });
+      assert.notEqual(result.status, 0, "the first failure is the sync's exit status");
+      assert.deepEqual(result.calls, ran, "nothing after the failure runs");
+    });
+  }
 }
+
+test("the interpreter refuses shell it does not model", () => {
+  for (const text of ["git fetch; git rebase origin/main\n", "git fetch || true\n", "rm -rf x\n", 'test "$(git a)" != "$(git b)"\n',
+    "git fetch &&\n"]) {
+    assert.throws(() => parse(text), assert.AssertionError, text);
+  }
+});
