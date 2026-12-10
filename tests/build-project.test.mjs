@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFile} from "node:child_process";
-import {access, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from "node:fs/promises";
+import {access, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -176,11 +176,13 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   const line = fileURLToPath(root).replace(/\/$/, "");
   await exec(path.join(line, "tools/vitr"), ["--version"]);
   const venv = path.join(line, ".vitr/venv");
+  // The installation's scripts name its real location; in a candidate copy .vitr/venv links there.
+  const installed = await realpath(venv), extra = [[installed, installed]];
   const head = (await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim();
   const status = (await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout;
   const release = ["npm", "run", "--silent", "release:check"];
 
-  const passing = await arranged(line, OUTPUTS, release, {venv});
+  const passing = await arranged(line, OUTPUTS, release, {venv, extra});
   assert.equal(passing.code, 0, passing.output.slice(-4000));
   const result = JSON.parse(passing.stdout);
   assert.equal(result.step, "check");
@@ -194,10 +196,10 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   assert.equal((await exec("git", ["status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, status, "authored content unchanged");
 
   // An unknown range base fails rather than checking nothing.
-  const unknown = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "check", "--base", "0".repeat(40), "--context", "build"], {venv});
+  const unknown = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "check", "--base", "0".repeat(40), "--context", "build"], {venv, extra});
   assert.notEqual(unknown.code, 0, unknown.output.slice(-2000));
   // The build context refuses Vitr's model steps.
-  const model = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "review", "--context", "build", "specs/none.json"], {venv});
+  const model = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "review", "--context", "build", "specs/none.json"], {venv, extra});
   assert.equal(model.code, 4, model.output.slice(-2000));
 });
 
@@ -212,7 +214,8 @@ test("the gate runs and records a nonempty specification range's tests and fails
   const spec = await fixture.seal("specs/fixed.json", {});
   const head = fixture.commit("fix");
   // The fixture's tools/vitr runs this line's installed Vitr, mounted read-only where it lives.
-  const venv = path.join(line, ".vitr/venv"), extra = [[venv, venv]];
+  const venv = path.join(line, ".vitr/venv"), installed = await realpath(venv);
+  const extra = [[installed, installed], [installed, venv]];
   const gate = [path.join(fixture.repo, "tools/vitr"), "check", "--base", fixture.base, "--context", "build"];
 
   const passing = await arranged(fixture.repo, [".vitr"], gate, {extra});

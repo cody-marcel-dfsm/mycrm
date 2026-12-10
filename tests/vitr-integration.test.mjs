@@ -31,7 +31,8 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
     "print([e.value for e in entry_points(group='vitr.runners') if e.name == 'node-complete'][0])").trim(),
   "mycrm_vitr_node_runner:node_complete");
   assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.0.1.dev0");
-  assert.equal(execFileSync("git", ["check-ignore", ".vitr/venv/pin"], { cwd: line, encoding: "utf8" }).trim(), ".vitr/venv/pin");
+  // In a candidate copy .vitr/venv links to the runner's installation, so probe the ignored folder itself.
+  assert.equal(execFileSync("git", ["check-ignore", ".vitr/venv"], { cwd: line, encoding: "utf8" }).trim(), ".vitr/venv");
 });
 
 // A copy of the wrapper in a scratch root whose PATH python3 and venv are controlled.
