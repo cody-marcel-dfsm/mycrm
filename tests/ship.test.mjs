@@ -1,11 +1,12 @@
-// tools/ship.py against synthetic repositories (a bare local origin) and a local TLS stand-in for
-// the build host, with a throwaway certificate and token. No real identity or credential is used.
+// tools/ship.py against an in-process fake of its Git interface (tests/helpers/fake_ship_git.py)
+// and a local TLS stand-in for the build host, with a throwaway certificate and token. No
+// repository is created: the real bundle writer is proven by a read-only read of this checkout.
+// Working files live under Vault/tmp/ship/. No real identity or credential is used.
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:https";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
@@ -14,45 +15,43 @@ const run = promisify(execFile);
 const line = new URL("../", import.meta.url).pathname.replace(/\/$/, "");
 const TOKEN = "test-token-" + "0".repeat(16);
 const ADMISSION = "host-owned-deterministic-source-v1";
+const HARNESS = join(line, "tests/helpers/fake_ship_git.py");
+const ORIGIN = "https://github.com/synthetic/mycrm.git";
 
 async function folder(t, prefix) {
-  const path = await mkdtemp(join(tmpdir(), prefix));
+  const path = join(line, "Vault/tmp/ship", `${prefix}${randomBytes(6).toString("hex")}`);
+  await mkdir(path, { recursive: true });
   t.after(() => rm(path, { recursive: true, force: true }));
   return path;
 }
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const sha = text => createHash("sha1").update(text).digest("hex");
 
+// The checkout ship reads, as the fake models it: clean canonical main containing origin/main.
 async function repository(t) {
-  const root = await folder(t, "mycrm-ship-");
-  const origin = join(root, "origin.git");
-  const repo = join(root, "repo");
-  git(root, "init", "-q", "--bare", "-b", "main", origin);
-  git(root, "init", "-q", "-b", "main", repo);
-  for (const [key, value] of [["user.email", "ship@example.com"], ["user.name", "Ship Test"], ["commit.gpgsign", "false"]]) {
-    git(repo, "config", key, value);
-  }
-  git(repo, "remote", "add", "origin", origin);
-  const commit = async (name, text) => {
-    await writeFile(join(repo, name), text);
-    git(repo, "add", name);
-    git(repo, "commit", "-q", "-m", `Change ${name}`);
-    return git(repo, "rev-parse", "HEAD");
+  const root = await folder(t, "repo-");
+  const base = sha("base");
+  const state = { toplevel: root, branch: "main", dirty: false, head: base, tree: sha("tree base"), origin_main: base,
+    contains_origin: true, origin_url: ORIGIN, subject: "Change a.txt" };
+  const commit = async name => {
+    state.head = sha(`${state.head} ${name}`);
+    state.tree = sha(`tree ${state.head}`);
+    state.subject = `Change ${name}`;
+    return state.head;
   };
-  const base = await commit("a.txt", "a\n");
-  git(repo, "push", "-q", "origin", "main");
-  return { root, origin, repo, base, commit };
+  return { root, origin: ORIGIN, base, state, commit };
 }
 
 // A build host stand-in: `answers` decides each response; every request is recorded.
 async function buildHost(t, answers) {
-  const dir = await folder(t, "mycrm-ship-tls-");
+  const dir = await folder(t, "tls-");
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-days", "1",
-    "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { stdio: "ignore" });
-  const cert = await readFile(join(dir, "cert.pem"));
+    "-keyout", join(dir, "key.txt"), "-out", join(dir, "cert.txt")], { stdio: "ignore" });
+  const cert = await readFile(join(dir, "cert.txt"));
   const der = Buffer.from(cert.toString().replace(/-----[^-]+-----|\s/g, ""), "base64");
   const requests = [];
-  const server = createServer({ key: await readFile(join(dir, "key.pem")), cert }, (request, response) => {
+  const server = createServer({ key: await readFile(join(dir, "key.txt")), cert }, (request, response) => {
     const chunks = [];
     request.on("data", chunk => chunks.push(chunk));
     request.on("end", () => {
@@ -110,17 +109,18 @@ function host(origin, statuses, { post = () => [200, { status: "QUEUED" }] } = {
 }
 
 async function ship(r, h, args = [], { pin = h.pin, config = null } = {}) {
-  const dir = await folder({ after: () => {} }, "mycrm-ship-config-");
+  const dir = await folder({ after: () => {} }, "config-");
   const path = join(dir, "client.json");
   await writeFile(path, JSON.stringify(config ?? { endpoint: h.endpoint, certificate_sha256: pin, token: TOKEN }));
   const tickets = join(r.root, "tickets");
-  try {
-    const { stdout, stderr } = await run("python3", [join(line, "tools/ship.py"), "--config", path, "--tickets", tickets,
-      "--interval", "0.05", "--deadline", "5", ...args], { cwd: r.repo });
-    return { code: 0, stdout, stderr, tickets };
-  } catch (error) {
-    return { code: error.code, stdout: error.stdout, stderr: error.stderr, tickets };
-  }
+  const statePath = join(r.root, "state.json");
+  await writeFile(statePath, JSON.stringify({ ...r.state, calls: [] }));
+  const outcome = await run("python3", ["-B", HARNESS, join(line, "tools"), statePath, "--config", path, "--tickets", tickets,
+    "--interval", "0.05", "--deadline", "5", ...args], { cwd: r.root })
+    .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }), error => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }));
+  await rm(dir, { recursive: true, force: true });
+  const calls = JSON.parse(await readFile(statePath, "utf8")).calls;
+  return { ...outcome, tickets, calls };
 }
 
 const ticketFiles = async dir => (await readdir(dir).catch(() => [])).map(name => join(dir, name));
@@ -157,22 +157,22 @@ test("ship submits clean main's HEAD with a ticket written first, and SUCCESS al
   assert.equal(post.path, `/v1/builds/${metadata.id}`);
   assert.match(metadata.id, /^[0-9a-f]{32}$/);
   assert.deepEqual({ ...metadata, id: undefined, request: undefined }, { id: undefined, endpoint: h.endpoint, commit: head,
-    tree: git(r.repo, "rev-parse", "HEAD^{tree}"), purpose: "build", implementation_proposal: null, admission: ADMISSION,
+    tree: r.state.tree, purpose: "build", implementation_proposal: null, admission: ADMISSION,
     request_sha256: createHash("sha256").update(metadata.request).digest("hex"), project: "mycrm", request: undefined });
   assert.match(metadata.request, /^Build-Context: \{"title": "Change b.txt", "host": "[^"]+", "session": "[^"]+"\}\n/);
   assert.ok(!post.body.includes(TOKEN), "the token never enters the upload");
-  // The bundle advertises refs/heads/candidate at the ticket's commit.
-  const file = join(r.root, "upload.bundle");
-  await writeFile(file, bundle);
-  assert.equal(git(r.repo, "bundle", "list-heads", file), `${head} refs/heads/candidate`);
+  // The upload carries the bundle ship wrote for the ticket's commit against the host's base.
+  assert.ok(bundle.toString().startsWith(`# v2 git bundle\n${head} refs/heads/candidate\n\n`));
+  assert.deepEqual(result.calls.filter(call => call[0] === "bundle"), [["bundle", head, "0".repeat(40)]]);
   assert.equal(reads.length, 5);
   const [ticket] = await ticketFiles(result.tickets);
   const kept = JSON.parse(await readFile(ticket, "utf8"));
   assert.equal(kept.id, metadata.id);
   assert.equal(kept.request_text, metadata.request);
   assert.ok(!JSON.stringify(kept).includes(TOKEN) && !result.stdout.includes(TOKEN) && !result.stderr.includes(TOKEN));
-  assert.equal(git(r.repo, "status", "--porcelain"), "");
-  assert.equal(git(r.repo, "rev-parse", "HEAD"), head, "main is unchanged");
+  // Ship only reads the checkout and fetches: no command that writes a ref, the index or the tree.
+  const commands = [...new Set(result.calls.map(call => call[0]))].sort();
+  assert.deepEqual(commands, ["bundle", "fetch", "log", "merge-base", "remote", "rev-parse", "status"]);
 });
 
 test("a terminal failure, a mismatched result and an expired observation exit nonzero and keep the ticket", { timeout: 60_000 }, async t => {
@@ -197,17 +197,9 @@ test("a terminal failure, a mismatched result and an expired observation exit no
 
 test("ship refuses a dirty, off-main or diverged checkout before contacting the build host", { timeout: 60_000 }, async t => {
   const cases = [
-    [async r => writeFile(join(r.repo, "dirty.txt"), "x"), /not clean/],
-    [async r => git(r.repo, "checkout", "-q", "-b", "side"), /canonical main/],
-    [async r => {
-      const other = join(r.root, "other");
-      git(r.root, "clone", "-q", r.origin, other);
-      for (const [key, value] of [["user.email", "o@example.com"], ["user.name", "O"], ["commit.gpgsign", "false"]]) git(other, "config", key, value);
-      await writeFile(join(other, "c.txt"), "c\n");
-      git(other, "add", "c.txt");
-      git(other, "commit", "-q", "-m", "elsewhere");
-      git(other, "push", "-q", "origin", "main");
-    }, /lacks the fetched origin\/main/],
+    [async r => { r.state.dirty = true; }, /not clean/],
+    [async r => { r.state.branch = "side"; }, /canonical main/],
+    [async r => { r.state.origin_main = sha("elsewhere"); r.state.contains_origin = false; }, /lacks the fetched origin\/main/],
   ];
   for (const [arrange, pattern] of cases) {
     const r = await repository(t);
@@ -526,4 +518,33 @@ test("resume returns the first verified terminal status without reading again", 
 test("the submission client stays out of the generated product packages", async () => {
   const listing = execFileSync("git", ["ls-files", "clients", "plugins"], { cwd: line, encoding: "utf8" });
   assert.doesNotMatch(listing, /ship\.py/);
+});
+
+test("the bundle writer reads the one checkout and advertises refs/heads/candidate without changing it", { timeout: 120_000 }, async t => {
+  const dir = await folder(t, "bundle-");
+  const refs = git(line, "for-each-ref", "--format=%(objectname) %(refname)");
+  const status = git(line, "status", "--porcelain=v1", "--untracked-files=all");
+  const head = git(line, "rev-parse", "HEAD");
+  const parent = git(line, "rev-parse", "HEAD~1");
+  const grandparent = git(line, "rev-parse", "HEAD~2");
+  // The bundle is written by ship's own code, as an upload writes it, into Vault/tmp/ship.
+  const program = "import sys\nfrom pathlib import Path\nsys.path.insert(0, sys.argv[1])\nimport ship\n" +
+    "Path(sys.argv[4]).write_bytes(ship.bundle(Path(sys.argv[2]), sys.argv[3], sys.argv[5]))";
+  const write = (name, base) => {
+    const file = join(dir, name);
+    execFileSync("python3", ["-B", "-I", "-c", program, join(line, "tools"), line, head, file, base]);
+    return file;
+  };
+  // Against a known base, the bundle requires only the base's parent.
+  const thin = write("candidate.txt", parent);
+  assert.equal(git(line, "bundle", "list-heads", thin), `${head} refs/heads/candidate`);
+  const verified = execFileSync("git", ["bundle", "verify", thin], { cwd: line, encoding: "utf8", stdio: "pipe" });
+  assert.match(verified, new RegExp(`requires this ref:\\n${grandparent}`));
+  // An unknown base gives a complete bundle.
+  const complete = write("complete.txt", "f".repeat(40));
+  assert.equal(git(line, "bundle", "list-heads", complete), `${head} refs/heads/candidate`);
+  assert.match(execFileSync("git", ["bundle", "verify", complete], { cwd: line, encoding: "utf8", stdio: "pipe" }),
+    /complete history/);
+  assert.equal(git(line, "for-each-ref", "--format=%(objectname) %(refname)"), refs, "no ref changed");
+  assert.equal(git(line, "status", "--porcelain=v1", "--untracked-files=all"), status, "the checkout is unchanged");
 });

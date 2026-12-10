@@ -26,12 +26,10 @@ import http.client
 import json
 import os
 import re
-import shutil
 import socket
 import ssl
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.parse
@@ -58,9 +56,14 @@ class HTTPStatus(ShipError):
         self.status = status
 
 
+def run_git(repo: Path, args, *, input=None, text: bool = True, check: bool = True) -> subprocess.CompletedProcess:
+    """Every Git command ship runs goes through this one runner, against the one checkout."""
+    return subprocess.run(["git", "--no-replace-objects", "-C", str(repo), *args], check=check, input=input,
+                          capture_output=True, text=text, timeout=600)
+
+
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "--no-replace-objects", "-C", str(repo), *args], check=True,
-                          capture_output=True, text=True, timeout=600).stdout.strip()
+    return run_git(repo, args).stdout.strip()
 
 
 def resolve(host: str, port: int, deadline: float) -> list:
@@ -210,7 +213,7 @@ def candidate(repo: Path) -> str:
     git(repo, "fetch", "--quiet", "origin", "main")
     head = git(repo, "rev-parse", "--verify", "HEAD^{commit}")
     baseline = git(repo, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}")
-    if subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", baseline, head]).returncode != 0:
+    if run_git(repo, ("merge-base", "--is-ancestor", baseline, head), check=False).returncode != 0:
         raise ShipError("HEAD lacks the fetched origin/main; integrate origin/main, test and review, then ship")
     return head
 
@@ -263,31 +266,37 @@ def write_ticket(path: Path, ticket: dict) -> None:
         sync_directory(directory)
 
 
+def bundle(repo: Path, commit: str, base: str) -> bytes:
+    """A v2 Git bundle of `commit` advertised as refs/heads/candidate, written from the one checkout.
+
+    It holds what `git bundle create` would for that ref: every object `commit` reaches except
+    those the host's base's parent already reaches, when that commit is here; otherwise all of
+    them. No ref, index or object of the checkout changes, and no other repository is made."""
+    revisions = [commit]
+    try:
+        run_git(repo, ("cat-file", "-e", base + "^{commit}"))
+        revisions.append("^" + git(repo, "rev-parse", "--verify", base + "^"))
+    except subprocess.CalledProcessError:
+        pass  # A complete bundle when the host's base, or its parent, is not here.
+    listed = git(repo, "rev-list", "--boundary", *revisions).splitlines()
+    prerequisites = [line[1:] for line in listed if line.startswith("-")]
+    header = "# v2 git bundle\n"
+    for sha in prerequisites:
+        header += f"-{sha} {git(repo, 'log', '-1', '--format=%s', sha)}\n"
+    header += f"{commit} refs/heads/candidate\n\n"
+    pack = run_git(repo, ("pack-objects", "--stdout", "--thin", "--delta-base-offset", "--revs", "--quiet"),
+                   input="".join(f"{revision}\n" for revision in revisions).encode(), text=False).stdout
+    return header.encode() + pack
+
+
 def upload(client: Client, repo: Path, ticket: dict, base: str, deadline: float | None = None) -> dict:
     """POST the ticket's metadata line and a bundle of refs/heads/candidate at its commit."""
-    with tempfile.TemporaryDirectory(prefix="mycrm-ship-") as folder:
-        export = Path(folder) / "export.git"
-        subprocess.run(["git", "init", "-q", "--bare", str(export)], check=True, capture_output=True, timeout=30)
-        # Borrow the objects: nothing is copied and no ref or index changes in the checkout.
-        (export / "objects/info/alternates").write_text(git(repo, "rev-parse", "--absolute-git-dir") + "/objects\n")
-        git(export, "update-ref", "refs/heads/candidate", ticket["commit"])
-        revisions = ["refs/heads/candidate"]
-        try:
-            git(export, "cat-file", "-e", base + "^{commit}")
-            revisions.append("^" + git(export, "rev-parse", base + "^"))
-        except subprocess.CalledProcessError:
-            pass  # A complete bundle when the host's base, or its parent, is not here.
-        bundle = Path(folder) / "candidate.bundle"
-        git(export, "bundle", "create", str(bundle), *revisions)
-        metadata = {key: value for key, value in ticket.items() if key not in ("request_text", "path")}
-        payload = Path(folder) / "payload"
-        with payload.open("wb") as output, bundle.open("rb") as source:
-            output.write(json.dumps(dict(metadata, request=ticket["request_text"])).encode() + b"\n")
-            shutil.copyfileobj(source, output)
-        with payload.open("rb") as body:
-            return client.request("/v1/builds/" + ticket["id"], body,
-                                  {"Content-Length": str(payload.stat().st_size),
-                                   "Content-Type": "application/octet-stream"}, deadline=deadline)
+    metadata = {key: value for key, value in ticket.items() if key not in ("request_text", "path")}
+    payload = (json.dumps(dict(metadata, request=ticket["request_text"])).encode() + b"\n"
+               + bundle(repo, ticket["commit"], base))
+    return client.request("/v1/builds/" + ticket["id"], payload,
+                          {"Content-Length": str(len(payload)), "Content-Type": "application/octet-stream"},
+                          deadline=deadline)
 
 
 def bound(result: dict, ticket: dict) -> dict:
