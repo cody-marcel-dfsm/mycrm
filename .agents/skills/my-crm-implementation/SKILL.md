@@ -34,6 +34,15 @@ the proposal with **Problem**, **Cause** and **Recommended change** (at most thr
 concise sentences each), naming the planned scope paths, change class and tests. A
 `feature` names its design and the test plan bound to it.
 
+### API and MCP discovery first (owner direction, Cody, 2026-12-10)
+
+Every design starts from its API. State each capability as a discovered operation
+first: its name, input and output schema, and the authority that admits it, published
+through MCP discovery so the identity and every client reach it there. UIs feed off that
+API: a UI is designed after the operations it renders and calls the same operations any
+client calls. A proposal lists its discovered operations before any UI it adds or
+changes.
+
 ```sh
 tools/vitr propose Vault/tmp/<workflow>/proposal.md
 ```

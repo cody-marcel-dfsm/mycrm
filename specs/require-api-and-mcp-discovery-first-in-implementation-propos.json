@@ -1,0 +1,88 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Step 2 of the implementation skill contains the section 'API and MCP discovery first (owner direction, Cody, 2026-12-10)', requiring designs to begin with discovered operation names, input and output schemas, admitting authority, and publication through MCP discovery.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The section requires proposals to list discovered operations before any UI they add or change; UIs are designed afterward and invoke the same discovered operations available to other clients, preserving BOS-owned authorization and deterministic HTTPS execution.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The canonical and Claude implementation skill copies remain identical. The focused regression checks section placement within step 2 and the required API-first content, failing against the pre-change skill and passing after the correction.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The release version is advanced through npm run release:version on the 0.0.x line, with consistent canonical and generated version metadata and no public API contract version change.",
+      "id": "A4"
+    }
+  ],
+  "base": "47564d037bc90a0efa59c72ba70bdaa7cdaf8a15",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    "tests/vitr-removal.test.mjs",
+    "tools/release.py",
+    "scripts/build-clients.mjs",
+    "vitr.toml"
+  ],
+  "scope": [
+    ".agents/skills/my-crm-implementation/SKILL.md",
+    ".claude/skills/my-crm-implementation/SKILL.md",
+    "tests/vitr-removal.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/**/.bos-product.json",
+    "clients/claude/plugins/my-crm/.claude-plugin/plugin.json",
+    "clients/codex/plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/copilot/products/my-crm/plugin.json",
+    "clients/gemini/extensions/my-crm/gemini-extension.json",
+    "clients/gemini/extensions/my-crm/plugin.json",
+    "clients/muse/plugins/my-crm/.muse-plugin/plugin.json"
+  ],
+  "seal": "6e0aba393916e86a61e750927b3c2010f632f7af7deecc042a27815aa11e9f31",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T15:22:23Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Assert the API-first section and its substantive requirements occur between step 2 and step 3, retain mirror equality, and demonstrate fail-before/pass-after behavior.",
+      "target": "tests/vitr-removal.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify package and canonical/generated manifest versions agree on a 0.0.x release version greater than the recorded published baseline; retain the existing assertion that deterministic versioning precedes final review.",
+      "target": "tests/vitr-removal.test.mjs"
+    }
+  ],
+  "title": "Require API and MCP discovery first in implementation proposals",
+  "verdict": "APPROVED"
+}

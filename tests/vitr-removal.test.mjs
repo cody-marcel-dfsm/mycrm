@@ -101,6 +101,25 @@ test("instructions describe one Vitr flow and keep the owner's standing rules", 
   assert.ok(implementation.indexOf("npm run release:version") < implementation.indexOf("tools/vitr review"));
   assert.match(implementation, /Fix everything you find broken while you validate and test, whoever last touched it/);
   assert.ok(implementation.indexOf("whoever last touched it") > implementation.indexOf("## 4. Pass the tests") && implementation.indexOf("whoever last touched it") < implementation.indexOf("## 5. Review"));
+  // Owner direction, Cody, 2026-12-10: designs start from the API and MCP discovery; UIs feed off that API.
+  const apiFirst = implementation.indexOf("### API and MCP discovery first (owner direction, Cody, 2026-12-10)");
+  assert.ok(apiFirst > implementation.indexOf("## 2. Propose and obtain the sealed specification") && apiFirst < implementation.indexOf("## 3. Build and commit"),
+    "the API-first section sits in step 2, where proposals and designs are written");
+  const apiFirstSection = implementation.slice(apiFirst, implementation.indexOf("## 3. Build and commit"));
+  for (const rule of ["Every design starts from its API.", "input and output schema", "the authority that admits it", "published through MCP discovery",
+    "UIs feed off that API", "calls the same operations any client calls", "A proposal lists its discovered operations before any UI it adds or changes."]) {
+    assert.ok(apiFirstSection.replace(/\s+/g, " ").includes(rule), rule);
+  }
+  // The release version stays on 0.0.x and every canonical and generated manifest carries the package's version.
+  const version = JSON.parse(await read("package.json")).version;
+  assert.match(version, /^0\.0\.\d+$/);
+  const lock = JSON.parse(await read("package-lock.json"));
+  assert.equal(lock.version, version);
+  assert.equal(lock.packages[""].version, version);
+  for (const manifest of tracked.filter(name => /^(?:plugins|clients)\/.*(?:\.bos-product\.json|plugin\.json|gemini-extension\.json)$/.test(name))) {
+    const document = JSON.parse(await read(manifest));
+    if ("version" in document) assert.equal(document.version, version, manifest);
+  }
   const reviewer = await read("tools/vitr-reviewer.md");
   for (const rule of ["Hard repository boundary", "Authentication delegation", "Execution plane", "Customer data and Vault privacy",
     "Package isolation", "Versioning rules", "Protected effects", "## The reviewer itself", "decisions 0002", "0003",
