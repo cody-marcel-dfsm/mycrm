@@ -8,7 +8,7 @@ import test from "node:test";
 import { workspace } from "./helpers/fake-git.mjs";
 import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
-const PIN = "0e67deeb7b2b982f0a55f63e58c65f8da024ad53";
+const PIN = "d805424b87a45aa97eac9e0de188d9f1771a0051";
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
 

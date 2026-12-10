@@ -1,0 +1,109 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Pin Vitr d805424b87a45aa97eac9e0de188d9f1771a0051 and update the integration assertion. Installed provenance matches the pin; installation reuse and unsuccessful installation behavior remain valid.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The arranged passing gate test invokes tools/vitr check --base <HEAD> --context build and asserts an APPROVED deterministic result for HEAD with no problems or specifications. Preserve the production release:check script assertion, unchanged-checkout checks, unknown-base rejection and build-context model-step refusal.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The separate nonempty-range arrangement continues executing selected tests and recording every changed specification, rejects failing tests and unavailable writable state, and leaves authored source and canonical Git state unchanged. Retain fail-before/pass-after evidence for the recursive full-range invocation.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Focused integration evidence demonstrates that the upgraded check executes a shared target once per check invocation while recording outcomes for every referring specification, propagates shared failures, and prevents candidate-test writes to canonical repository state. Unavailable operating-system confinement produces ERROR. Verify consumption of upstream behavior without implementing Vitr internals in My CRM.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Before release, advance the package patch using npm run release:version and regenerate clients. Package, lockfile, canonical plugin and generated client versions agree; maintainer tooling remains excluded from distributed packages.",
+      "id": "A5"
+    }
+  ],
+  "base": "c92aa45fd7d09d09906f73df44a09ba6bc955bac",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The proposal identifies the governing documents and sections supporting the pin update, focused testing and deterministic release sequencing."
+      ],
+      "affected_paths": [],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "Its Problem, Cause and Recommended change sections identify implementation paths but cite no governing document sections.",
+      "required_behavior": "Cite AGENTS.md sections Review with Vitr, Change classes and test selection, Validation delivery limits and Versioning, plus tools/vitr-reviewer.md section The reviewer itself, connecting those authorities to the proposed integration correction.",
+      "risk": "low",
+      "state": "open",
+      "summary": "The proposal omits governing-design citations."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/design/project-build-integration.md",
+    "tools/vitr-reviewer.md",
+    "vitr.toml",
+    "specs/update-the-vitr-pin-and-release-my-crm-0-0-67.json"
+  ],
+  "scope": [
+    "tools/vitr.pin",
+    "tests/build-project.test.mjs",
+    "tests/vitr-integration.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/"
+  ],
+  "seal": "76c65d61e49794144ebcff9d98c3fa19841d55556d9eeeebcca289937e271caa",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T17:52:43Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the exact pin, installed provenance and wrapper behavior; add focused synthetic integration coverage for shared-target execution, failure propagation and canonical repository write confinement.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A2",
+        "A3"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Prove the bounded empty-range gate test and retained nonempty-range execution, recording, failure and checkout-integrity checks directly and through committed-candidate execution.",
+      "target": "tests/build-project.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify canonical and generated manifest version consistency, generated-client parity and BOS-only dependency metadata.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Update Vitr and remove recursive full-range gate testing",
+  "verdict": "APPROVED"
+}

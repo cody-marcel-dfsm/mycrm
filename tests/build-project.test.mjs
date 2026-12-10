@@ -213,7 +213,10 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
   const head = (await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim();
   const status = (await exec("git", ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout;
-  const release = ["npm", "run", "--silent", "release:check"];
+  // The gate the release:check script runs, over the empty range at HEAD: the arrangement and the
+  // deterministic result are under test here, and the outer release check already runs the
+  // unpublished range's specifications (the next test runs and records a nonempty range).
+  const release = [path.join(line, "tools/vitr"), "check", "--base", head, "--context", "build"];
 
   const passing = await arranged(line, OUTPUTS, release, {venv, extra});
   assert.equal(passing.code, 0, passing.output.slice(-4000));
@@ -223,7 +226,7 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   assert.equal(result.verdict, "APPROVED");
   assert.equal(result.commit, head);
   assert.deepEqual(result.problems, []);
-  for (const spec of result.specs) assert.equal(spec.test, "APPROVED", spec.path);
+  assert.deepEqual(result.specs, [], "the empty range at HEAD runs no specification");
   assert.doesNotMatch(passing.output, /EROFS|EACCES/);
   assert.equal((await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim(), head);
   assert.equal((await exec("git", ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, status, "authored content unchanged");
