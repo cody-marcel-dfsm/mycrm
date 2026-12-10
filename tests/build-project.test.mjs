@@ -217,8 +217,10 @@ test("the gate runs and records a nonempty specification range's tests and fails
   const spec = await fixture.seal("specs/fixed.json", {});
   const head = fixture.commit("fix");
   // The fixture's tools/vitr runs this line's installed Vitr, mounted read-only where it lives.
-  const venv = path.join(line, ".vitr/venv"), installed = await realpath(venv);
-  const extra = [[installed, installed], [installed, venv]];
+  // .vitr/venv is the installation itself in a checkout and a link to it in a candidate copy; bind
+  // the folder that holds it and the installation's real location, never a mount onto the link.
+  const state = path.join(line, ".vitr"), installed = await realpath(path.join(state, "venv"));
+  const extra = [[state, state], [installed, installed]];
   const gate = [path.join(fixture.repo, "tools/vitr"), "check", "--base", fixture.base, "--context", "build"];
 
   const passing = await arranged(fixture.repo, [".vitr"], gate, {extra});

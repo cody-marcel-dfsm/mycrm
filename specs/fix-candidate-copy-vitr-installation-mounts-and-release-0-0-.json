@@ -1,0 +1,93 @@
+{
+  "acceptance": [
+    {
+      "criterion": "The nonempty specification-range arrangement binds the originating line's .vitr directory and the resolved installation directory read-only, without mounting onto its .vitr/venv symlink. Both checkout installations and candidate-copy symlinks remain usable.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Retain an actual fail-before/pass-after reproduction in the build-host arrangement. The focused suite passes directly, through Vitr's committed-candidate test runner, and under the host arrangement's deterministic range check. The synthetic range still executes and records its nonempty test, rejects a failing test, and rejects unavailable writable state; authored source remains read-only and network access remains disabled.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Use npm run release:version to produce patch 0.0.70 above published 0.0.69, with matching package, lockfile, canonical plugin and generated client versions. Generated product changes are limited to version metadata; public API versions, authentication behavior and package isolation remain unchanged. Submit the reviewed committed candidate through npm run ship.",
+      "id": "A3"
+    }
+  ],
+  "base": "d45318a966329a2dfb5a38b9bb5b8a7ec8a54c65",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The proposal identifies the governing documents and sections supporting the focused repair and deterministic patch release."
+      ],
+      "affected_paths": [],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "The proposal describes the reproduction and repair but identifies no governing document and section.",
+      "required_behavior": "Add citations to AGENTS.md's review flow, focused bug-fix validation and Versioning sections, and the Constitution's Principles VI and IX.",
+      "risk": "low",
+      "state": "open",
+      "summary": "The proposal omits explicit governing-design citations."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "specs/update-pinned-vitr-and-reuse-its-installation-in-committed-c.json",
+    "vitr.toml",
+    "tests/build-project.test.mjs",
+    "tests/helpers/vitr-fixture.mjs",
+    "tools/vitr-node-runner/mycrm_vitr_node_runner.py",
+    "tools/release.py",
+    "scripts/build-clients.mjs",
+    "tests/client-packages.test.mjs"
+  ],
+  "scope": [
+    "tests/build-project.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/"
+  ],
+  "seal": "728dd218187067f2cd970986334434420c585a98b81b03c6303387ead042ca84",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T01:58:14Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Reproduce the symlink mount failure before the fix and verify the corrected arrangement directly, in a committed candidate copy, and through the host's deterministic range check, preserving positive execution evidence and negative gate checks.",
+      "target": "tests/build-project.test.mjs"
+    },
+    {
+      "covers": [
+        "A3"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify consistent release versions, regenerated client parity and retained BOS-only connection declarations. Shipment completion is separately established by the build service's successful result.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Fix candidate-copy Vitr installation mounts and release 0.0.70",
+  "verdict": "APPROVED"
+}
