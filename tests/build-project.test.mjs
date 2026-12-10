@@ -147,9 +147,11 @@ async function arranged(line, writable, argv, {venv = null, extra = [], git = re
       const value = process.env[name];
       if (!value) continue;
       redirects.push("--setenv", name, value);
-      // The work tree is the line itself, already bound with its writable outputs.
+      // A target holding the line (the work tree is the line or a folder around a fixture) is
+      // never remounted over the line and its writable outputs, already bound.
       for (const target of value.split(":").filter(Boolean)) {
-        if (path.resolve(target) !== path.resolve(line)) pinned.push("--ro-bind", target, target);
+        const within = path.relative(path.resolve(target), path.resolve(line));
+        if (within.startsWith("..") || path.isAbsolute(within)) pinned.push("--ro-bind", target, target);
       }
     }
     // The enrolled runtime stays visible under the masked home, as the host binds it.
