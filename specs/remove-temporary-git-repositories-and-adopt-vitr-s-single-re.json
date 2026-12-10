@@ -1,0 +1,224 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Tests, helpers, scripts and tools create no temporary Git repositories, bare origins, clones or worktrees. Tests never mutate the canonical checkout's Git state, including when inherited GIT_DIR directs commands to it. Git writes occur only through fakes.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Affected Python and JavaScript Git calls use injectable runners whose production defaults preserve command arguments, binary output, exit status and failure handling. Fakes reject unexpected calls and never fall through to real Git mutations.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Shipment constructs its payload in memory from the canonical checkout without creating refs or another repository. The Git bundle advertises refs/heads/candidate at the ticket's exact commit, contains the required reachable objects, and preserves host-base-parent exclusion and complete-bundle fallback.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Shipment preserves ticket-before-upload durability, metadata and result binding, status-first resume, 404-only resubmission, terminal-status handling, certificate pinning, token protection and request deadlines.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Converted release tests preserve advancing 0.0.x versions, generated-manifest consistency, candidate-code receipt validation, newest matching receipt selection, product checks, destination binding, exact CI selection, lease-protected publication, concurrent-ref refusal and publication read-back.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Privacy, boundary and published-package checks preserve production CLI behavior and rejection of tracked tooling-state violations, identity violations, forbidden dependencies, symlinks, package additions, omissions, modified bytes and invalid generated manifests. Only the existing checkout-root untracked .vitr exemption applies.",
+      "id": "A6"
+    },
+    {
+      "criterion": "The documented linear-replay command block executes against a recording fake: fetch precedes protection comparison, only an equal successful comparison permits rebase, and fetch failure, protected divergence or rebase failure prevents subsequent success checks.",
+      "id": "A7"
+    },
+    {
+      "criterion": "Vitr integration, CI-range and build-arrangement tests retain behavioral assertions for policy refusal, configuration, specification validation, nonempty passing tests, failing tests, unknown ranges and unavailable writable state, without synthetic repositories or changes to Vitr itself.",
+      "id": "A8"
+    },
+    {
+      "criterion": "A regression guard detects executable Git repository creation in tests, helpers, scripts and tools. Positive and negative cases distinguish forbidden invocations from harmless text, and repository history supplies actual fail-before/pass-after coverage.",
+      "id": "A9"
+    },
+    {
+      "criterion": "The deterministic release-version command advances package metadata on 0.0.x and regenerates consistent clients. Maintainer runners, fakes and release tools remain outside product packages. Public API versions and BOS authentication behavior remain unchanged.",
+      "id": "A10"
+    },
+    {
+      "criterion": "tools/vitr.pin and its integration assertion name 0e67deeb7b2b982f0a55f63e58c65f8da024ad53. The installed distribution's provenance matches that commit. Actual tools/vitr check and tools/vitr test runs execute nonempty selected tests without initializing candidate repositories or changing canonical Git state, including under the read-only build arrangement.",
+      "id": "A11"
+    },
+    {
+      "criterion": "Test working files reside only under the checkout's Git-ignored root .vitr/tmp/<workflow>/, use .txt, .md or .json, and are removed after each test, including failures. Tests require no pre-existing private Vault content and create no working files in system temporary directories. Concurrent scans do not encounter those transient fixtures.",
+      "id": "A12"
+    }
+  ],
+  "base": "807686aed4e72a60fb37b6d70b80363d8d56f613",
+  "change_class": "deep_bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Internal injectable Git-runner requests and results supporting text, binary output and exit status",
+    "In-process synthetic Git responses and recorded command calls",
+    "In-memory Git bundle and upload payload bytes"
+  ],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The proposal identifies governing document paths and sections and explains how the runner, bundle, pin and fixture changes follow them."
+      ],
+      "affected_paths": [
+        "Proposal"
+      ],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "The proposal cites owner direction and an upstream Vitr decision but does not identify the governing My CRM document sections for canonical history, build execution or the shipment contract.",
+      "required_behavior": "Cite the relevant AGENTS.md sections and the Execution and failure handling and Submission contract sections of Vault/docs/design/project-build-integration.md, connecting the proposed changes to the safeguards they preserve.",
+      "risk": "medium",
+      "state": "open",
+      "summary": "The revised proposal still omits governing My CRM design citations."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/docs/design/project-build-integration.md"
+  ],
+  "replaces": "a69292df7bacafdd5d84eb30876dbcd83ccad7ecbc3c8c473e4924088b6a0c28",
+  "scope": [
+    "tools/release.py",
+    "tools/ship.py",
+    "tools/vitr.pin",
+    "scripts/check-privacy.mjs",
+    "scripts/check-boundary.mjs",
+    "scripts/marketplace-published-package.mjs",
+    "tests/",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/"
+  ],
+  "seal": "75fcf4821bbb21b0cb146d1a1741dcc81ce00d283b535f37cf2b3e7c90f64a5b",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6.1-sol",
+    "time": "2026-12-10T16:10:49Z",
+    "vitr": "0.0.1.dev0"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A9",
+        "A12"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise guard detection boundaries, reproduce repository creation from history, inspect the converted source inventory and enforce temporary-file placement.",
+      "target": "tests/no-temporary-repositories.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A10",
+        "A12"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Exercise shipment through injected Git responses and preserve transport and resume cases. Independently validate full and prerequisite-bearing bundle output using read-only Git against the canonical checkout; verify fixture cleanup.",
+      "target": "tests/ship.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A5",
+        "A10",
+        "A12"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Exercise real release functions with controlled Git, npm and external responses, asserting guards, receipts, deterministic versioning, failed publications, races and exact publication arguments.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A7"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Execute the extracted documented sync block through a recording fake and verify ordering and short-circuit behavior for guarded outcomes.",
+      "target": "tests/linear-replay-sync.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A6",
+        "A12"
+      ],
+      "id": "T5",
+      "layer": "unit",
+      "purpose": "Exercise actual scanners with injected Git status and synthetic files, preserving root-local exemptions and tracked, nested, packaged and symlink rejection; verify concurrent fixture isolation.",
+      "target": "tests/privacy-native-provenance.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A6",
+        "A12"
+      ],
+      "id": "T6",
+      "layer": "unit",
+      "purpose": "Verify package provenance and generated-release inventory against injected committed bytes while retaining tampering and path-containment failures.",
+      "target": "tests/marketplace-publication.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A8",
+        "A11",
+        "A12"
+      ],
+      "id": "T7",
+      "layer": "unit",
+      "purpose": "Verify the exact pin and installed provenance, preserve wrapper and policy behavior, and exercise actual Vitr test execution with read-only canonical Git access and isolated fixtures.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A8",
+        "A12"
+      ],
+      "id": "T8",
+      "layer": "unit",
+      "purpose": "Preserve CI command selection and actual ci-base branch, ancestry and malformed-input behavior using scripted Git responses.",
+      "target": "tests/vitr-ci.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A8",
+        "A11",
+        "A12"
+      ],
+      "id": "T9",
+      "layer": "unit",
+      "purpose": "Run the pinned deterministic gate against a nonempty specification range with authored source read-only, Vault initially empty and isolated output state. Preserve passing, failing and unwritable-state cases, and verify canonical Git state remains unchanged.",
+      "target": "tests/build-project.test.mjs"
+    }
+  ],
+  "title": "Remove temporary Git repositories and adopt Vitr's single-repository checks",
+  "verdict": "APPROVED"
+}

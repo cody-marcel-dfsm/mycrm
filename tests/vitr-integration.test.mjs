@@ -1,15 +1,14 @@
 // My CRM's reviewer is Vitr: the pinned wrapper and the configuration it runs with.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
 import { workspace } from "./helpers/fake-git.mjs";
 import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
-const PIN = "51cb3f786a609b0990a4d6be76a08c25e643b6ae";
+const PIN = "0e67deeb7b2b982f0a55f63e58c65f8da024ad53";
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
 
@@ -36,10 +35,10 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
   assert.equal(execFileSync("git", ["check-ignore", ".vitr/venv"], { cwd: line, encoding: "utf8" }).trim(), ".vitr/venv");
 });
 
-// A copy of the wrapper in a scratch root whose PATH python3 and venv are controlled.
+// A copy of the wrapper in a scratch root whose PATH python3 and venv are controlled. Its stand-in
+// executables need their real names, so they stay in the checkout's root .vitr/tmp/, which no scan reads.
 async function scratchWrapper(t) {
-  const root = await mkdtemp(join(tmpdir(), "mycrm-vitr-wrapper-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await workspace(t, "vitr-wrapper");
   await mkdir(join(root, "tools"));
   await mkdir(join(root, "bin"));
   for (const name of ["vitr", "vitr.pin", "vitr-node-runner"]) await cp(join(line, "tools", name), join(root, "tools", name), { recursive: true });
