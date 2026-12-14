@@ -8,7 +8,7 @@ import test from "node:test";
 import { workspace } from "./helpers/fake-git.mjs";
 import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
-const PIN = "0d281ef20d16376ac77ec122c5994974e1733441";
+const PIN = "f2c40bb73a0cf7c1ddffb2342dfd8e7ed49e02b7";
 const realPython = execFileSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).trim();
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
@@ -33,7 +33,7 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
   assert.equal(python("from importlib.metadata import entry_points\n" +
     "print([e.value for e in entry_points(group='vitr.runners') if e.name == 'node-complete'][0])").trim(),
   "mycrm_vitr_node_runner:node_complete");
-  assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.0.1.dev0");
+  assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.0.12");
   // In a candidate copy .vitr/venv links to the runner's installation, so probe the ignored folder itself.
   assert.equal(execFileSync("git", ["check-ignore", ".vitr/venv"], { cwd: line, encoding: "utf8" }).trim(), ".vitr/venv");
 });
@@ -167,9 +167,10 @@ test("vitr.toml names the private corpus, the code, the runner and a determinist
   assert.deepEqual(config.required_fields, {});
   assert.equal(config.instructions, "tools/vitr-reviewer.md");
   assert.deepEqual(config.engines, ["codex", "claude"]);
-  // Owner direction, Cody, 2026-12-10: "cheapest possible mode, optimized for speed".
+  // Owner direction, Cody, 2026-12-10 (the fast models) and 2026-12-14 (effort): "I want to use the
+  // fast models. You can use medium reasoning though. None is wrong."
   assert.deepEqual(config.models, { codex: "gpt-6-luna", claude: "claude-haiku-5-5" });
-  assert.deepEqual(config.efforts, { codex: "none", claude: "low" });
+  assert.deepEqual(config.efforts, { codex: "medium", claude: "medium" });
   assert.deepEqual(config.classes, { docs_only: "changed", bug_fix: "spec", deep_bug_fix: "spec", feature: "spec" });
   assert.deepEqual(config.include, ["**"]);
   assert.deepEqual(config.exclude, ["specs/**", "README.md", "LICENSE", "NOTICE"]);
@@ -187,6 +188,20 @@ test("vitr.toml names the private corpus, the code, the runner and a determinist
   JSON.stringify(config), JSON.stringify([...paths.code, ...paths.plain])));
   for (const path of paths.plain) assert.equal(classified[path], false, path);
   for (const path of paths.code) assert.equal(classified[path], true, path);
+});
+
+test("AGENTS.md records the medium reviewer effort, the unchanged child model and the one-round limit", async () => {
+  const agents = (await read("AGENTS.md")).replace(/\s+/g, " ");
+  const toml = await read("vitr.toml");
+  assert.match(agents, /I want to use the fast models\. You can use medium reasoning though\. None is wrong\./);
+  assert.match(agents, /`gpt-6-luna`, then claude with `claude-haiku-5-5`, both at effort `medium`/);
+  assert.match(agents, /Vault\/decisions\/0002-reviewer-effort-medium\.md/);
+  assert.match(agents, /`scripts\/codex-child-model\.mjs`\) keeps .* names `gpt-6-luna` at reasoning effort `none`/);
+  assert.doesNotMatch(agents, /`gpt-6-luna` at effort `none`|`claude-haiku-5-5` at effort `low`/);
+  assert.match(agents, /it should verify everything in 1 round\." That is the quality target Vitr is measured against; Vitr 0\.0\.12 does not guarantee it\./);
+  for (const term of ["`draft_correction`", "`timing`", "`quality.timing`", "`quality.draft_corrections`",
+    "`quality.missed_findings`", "bound `vitr test` result", "origin `missed`"]) assert.ok(agents.includes(term), term);
+  assert.match(toml, /2026-12-14 \(effort\): the reviewer runs\n# the fast models at effort medium/);
 });
 
 test("the build context refuses Vitr's model steps", async t => {
@@ -272,16 +287,17 @@ test("under My CRM's configuration every finding needs a kind, design conflicts 
 // The pinned Vitr's check, run for real against this one checkout, read only: its candidate copy,
 // node-complete runner and confinement are Vitr's own. Only the range's specifications are
 // synthetic (two sealed specifications added at HEAD over HEAD's tree), and three probe tests are
-// written into the candidate copy before its targets run. No repository is created.
+// written into the candidate copy by the runner, inside the confinement, before each target runs.
+// No repository is created.
 const SHARED_CHECK = String.raw`
 import hashlib, json, os, subprocess, sys
 from pathlib import Path
-from vitr import config as configuration, gitio, spec, steps
+from vitr import config as configuration, extensions, gitio, spec, steps
 from vitr.errors import VitrError
 import tomllib
 state = json.loads(sys.stdin.read())
 root = Path(state["line"])
-config = configuration.parse(root, tomllib.loads((root / "vitr.toml").read_text()))
+config = configuration.load(root)
 head = gitio.resolve(root, "HEAD")
 base = gitio.resolve(root, "HEAD~1")
 real_tree, real_show = gitio.tree, gitio.show
@@ -301,15 +317,26 @@ def tree(r, commit):
     return files
 gitio.tree = tree
 gitio.show = lambda r, commit, path: json.dumps(added[path]).encode() if path in added else real_show(r, commit, path)
-real_copy = steps._candidate_copy
-def candidate(config, commit):
-    folder = real_copy(config, commit)
-    for name, text in state["probes"].items():
-        (folder / "files" / name).write_text(text)
-    return folder
-steps._candidate_copy = candidate
+# Vitr verifies the candidate copy is exactly the commit's tree before its tests run, so the
+# probes are written by the runner, inside the confinement, just before each target runs.
+real_runner = extensions.runner
+def runner(name):
+    run = real_runner(name)
+    def probed(config, target):
+        for path, text in state["probes"].items():
+            (config.root / path).write_text(text)
+        return run(config, target)
+    return probed
+steps.extensions.runner = runner
 if state.get("platform"):
-    gitio.sys.platform = state["platform"]
+    real_confine = gitio.confine
+    def confine(*args, **kwargs):
+        actual, gitio.sys.platform = gitio.sys.platform, state["platform"]
+        try:
+            return real_confine(*args, **kwargs)
+        finally:
+            gitio.sys.platform = actual
+    gitio.confine = confine
 def snapshot():
     git = lambda *a: subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True,
                                     env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}).stdout

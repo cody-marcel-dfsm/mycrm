@@ -122,9 +122,6 @@ gitio.resolve = resolve
 gitio.exists = lambda _root, commit: commit in commits
 gitio.tree = lambda _root, commit: {p: hashlib.sha1(t.encode()).hexdigest() for p, t in commits[resolve(None, commit)]["files"].items()}
 gitio.show = lambda _root, commit, path: commits[resolve(None, commit)]["files"][path].encode()
-# Vitr 0d281ef runs each specification at its own commit, read with one \`git log\` over the range;
-# the in-memory repository has no Git log, so every specification runs at the range's commit.
-gitio.specification_commits = lambda _root, base, commit, paths, include, exclude, ignore=frozenset(): {}
 steps._uncommitted = lambda config: []
 ran = []
 def candidate(config, commit):
@@ -133,7 +130,7 @@ def candidate(config, commit):
     return folder
 steps._candidate_copy = candidate
 # A check runs each distinct target once and records each specification from those outcomes.
-steps._run_targets = lambda config, commit, folder, targets: {target: {"outcome": "passed"} for target in targets}
+steps._run_targets = lambda config, commit, folder, targets, diagnostic_context=None: {target: {"outcome": "passed"} for target in targets}
 def record_tests(config, document, commit, outcomes, seconds, context, uncommitted):
     ran.append(document["seal"])
     return {"verdict": "APPROVED"}

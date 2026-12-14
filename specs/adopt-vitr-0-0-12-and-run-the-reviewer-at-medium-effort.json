@@ -1,0 +1,106 @@
+{
+  "acceptance": [
+    {
+      "criterion": "My CRM pins Vitr to f2c40bb73a0cf7c1ddffb2342dfd8e7ed49e02b7 (version 0.0.12), and the configured reviewer keeps codex first with gpt-6-luna and claude with claude-haiku-5-5, both at medium effort.",
+      "id": "A1"
+    },
+    {
+      "criterion": "AGENTS.md, the Constitution amendment, the accepted decision record, and the vitr.toml comment consistently record the medium-effort decision and its scope; the marketplace child model remains at gpt-6-luna/none.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The Vitr integration and release tests match 0.0.12’s installation, configuration, and test-runner seams, including candidate-tree and configuration-integrity checks; the specified test files pass.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The release patch version advances only the last component of 0.0.x across package metadata, canonical plugin manifests, and generated clients; public API contract versions do not change.",
+      "id": "A4"
+    },
+    {
+      "criterion": "The one-round direction remains a quality target, not a guarantee: documentation accurately describes 0.0.12’s in-run draft correction, timing and bound test evidence, and the possibility of later findings.",
+      "id": "A5"
+    }
+  ],
+  "base": "2e46b15603382c340466ba37993292c99f4307a1",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md — Version 1.8.13 and Version 1.8.12",
+    "Vault/docs/architecture.md — Stable, discoverable evolution; authentication boundary",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/decisions/0002-reviewer-effort-medium.md",
+    "Vault/docs/issues/2026-10-11-record-journey-display.md"
+  ],
+  "scope": [
+    "tools/vitr.pin",
+    "vitr.toml",
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/decisions/0002-reviewer-effort-medium.md",
+    "tests/vitr-integration.test.mjs",
+    "tests/vitr-release.test.mjs",
+    "tests/release-tooling.test.mjs",
+    "tests/codex-child-model.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/**",
+    "clients/**"
+  ],
+  "seal": "d8a63153bf5c92433ae33005bd31b69d52ec0d8344bc0a83d1377c6faeb75ca7",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-14T16:10:59Z",
+    "vitr": "0.0.12"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A5"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the pin, installed Vitr version, reviewer models and efforts, integration behavior against 0.0.12 interfaces, and the documented distinction between in-run draft correction and later findings.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A3",
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify the release-check test seam and specification behavior with Vitr 0.0.12, including deterministic 0.0.x patch-version progression.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A2"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify the marketplace child model remains at gpt-6-luna with reasoning effort none.",
+      "target": "tests/codex-child-model.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Verify release package metadata and generated package versions stay consistent without changing public API contract versions.",
+      "target": "tests/release-tooling.test.mjs"
+    }
+  ],
+  "title": "Adopt Vitr 0.0.12 and run the reviewer at medium effort",
+  "verdict": "APPROVED"
+}

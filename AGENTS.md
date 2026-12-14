@@ -8,13 +8,24 @@ My CRM's reviewer is [Vitr](https://github.com/cody-marcel-dfsm/vitr), run as
 Owner direction, Cody, 2026-11-29: "At this point, I don't care about the old
 reviewer. Fix it, please." My CRM adopted Vitr and removed its old reviewer entirely.
 
-Owner direction, Cody, 2026-12-10: Vitr's reviewer and every model process run in the
-"cheapest possible mode, optimized for speed", naming the model and lowest effort
-explicitly and never inheriting a CLI default. `vitr.toml` `[reviewer]` runs codex first
-with `gpt-6-luna` at effort `none` (its lowest), then claude with `claude-haiku-5-5` at
-effort `low` (the claude CLI's lowest); measured Vitr reviews took 20.8 s and 28.8 s.
-Marketplace prompt acceptance (`scripts/codex-child-model.mjs`) names `gpt-6-luna` at
-reasoning effort `none` the same way and sends both to the reviewer host.
+Owner direction, Cody, 2026-12-10: every model process names its model and effort
+explicitly and never inherits a CLI default. Owner direction, Cody, 2026-12-14: "I don't
+want to change the model … I want to use the fast models. You can use medium reasoning
+though. None is wrong." `vitr.toml` `[reviewer]` runs codex first with `gpt-6-luna`, then
+claude with `claude-haiku-5-5`, both at effort `medium` (decision
+`Vault/decisions/0002-reviewer-effort-medium.md`). Marketplace prompt acceptance
+(`scripts/codex-child-model.mjs`) keeps the 2026-12-10 "cheapest possible mode, optimized
+for speed": it names `gpt-6-luna` at reasoning effort `none` and sends both to the
+reviewer host.
+
+Owner direction, Cody, 2026-12-14: "vitr should not have repeated rounds. it should verify
+everything in 1 round." That is the quality target Vitr is measured against; Vitr 0.0.12
+does not guarantee it. 0.0.12 corrects a refusal of its own drafted specification inside
+the same propose run (`draft_correction`), records `timing` on every ask, propose and
+review run, reports `quality.timing`, `quality.draft_corrections` and
+`quality.missed_findings` in `vitr status`, and gives each review prompt the bound
+`vitr test` result. A later round can still raise a finding on unchanged content; it is
+recorded with origin `missed`.
 
 Every change follows one flow on canonical `main`:
 
