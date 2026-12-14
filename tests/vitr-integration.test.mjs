@@ -8,7 +8,7 @@ import test from "node:test";
 import { workspace } from "./helpers/fake-git.mjs";
 import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
-const PIN = "85006c085c719378a648fc0accefb966ea9c4c73";
+const PIN = "ecb00110c74a18008d32b59e218752dc263a929a";
 const realPython = execFileSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).trim();
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
@@ -33,7 +33,7 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
   assert.equal(python("from importlib.metadata import entry_points\n" +
     "print([e.value for e in entry_points(group='vitr.runners') if e.name == 'node-complete'][0])").trim(),
   "mycrm_vitr_node_runner:node_complete");
-  assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.0.14");
+  assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.0.16");
   // In a candidate copy .vitr/venv links to the runner's installation, so probe the ignored folder itself.
   assert.equal(execFileSync("git", ["check-ignore", ".vitr/venv"], { cwd: line, encoding: "utf8" }).trim(), ".vitr/venv");
 });
@@ -198,8 +198,8 @@ test("AGENTS.md records the medium reviewer effort, the unchanged child model an
   assert.match(agents, /Vault\/decisions\/0002-reviewer-effort-medium\.md/);
   assert.match(agents, /`scripts\/codex-child-model\.mjs`\) keeps .* names `gpt-6-luna` at reasoning effort `none`/);
   assert.doesNotMatch(agents, /`gpt-6-luna` at effort `none`|`claude-haiku-5-5` at effort `low`/);
-  assert.match(agents, /it should verify everything in 1 round\." That is the quality target Vitr is measured against; Vitr 0\.0\.13 does not guarantee it\. Since 0\.0\.12, Vitr corrects/);
-  assert.match(agents, /My CRM pins Vitr 0\.0\.13 \(`tools\/vitr\.pin`\), whose `vitr review` writes the reviewer's copy of the candidate file by file instead of holding a `git archive` of the whole commit in memory\./);
+  assert.match(agents, /it should verify everything in 1 round\." That is the quality target Vitr is measured against; Vitr 0\.0\.16 does not guarantee it\. Since 0\.0\.12, Vitr corrects/);
+  assert.match(agents, /My CRM pins Vitr 0\.0\.16 \(`tools\/vitr\.pin`\), in which every reviewer answer decides: findings are carried as open requirements, an answer that did not read everything reports its `coverage_gap` beside the verdict, and the spec or receipt is still written/);
   for (const term of ["`draft_correction`", "`timing`", "`quality.timing`", "`quality.draft_corrections`",
     "`quality.missed_findings`", "bound `vitr test` result", "origin `missed`"]) assert.ok(agents.includes(term), term);
   assert.match(toml, /2026-12-14 \(effort\): the reviewer runs\n# the fast models at effort medium/);

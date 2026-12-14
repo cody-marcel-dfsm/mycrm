@@ -1,0 +1,101 @@
+{
+  "acceptance": [
+    {
+      "criterion": "The wrapper installs Vitr 0.0.16 at the pinned commit, and the integration test verifies the installed version.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The project’s active documentation consistently describes Vitr 0.0.16 and its reviewer-answer and range-base behavior.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Focused integration tests verify that an INCOMPLETE reviewer answer is decided and that a missing unpublished range base is reported as a coverage gap.",
+      "id": "A3"
+    }
+  ],
+  "base": "73b796357fb2b2b1765abb34adab6c1b102393b6",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "Search the active guidance and decision records for assertions that 0.0.13 is the current pin; none remain outside historical descriptions.",
+        "Confirm the updated documentation states the 0.0.16 pin and its relevant behavior consistently."
+      ],
+      "affected_paths": [
+        "AGENTS.md",
+        "Vault/docs/CONSTITUTION.md",
+        "Vault/decisions/0002-reviewer-effort-medium.md"
+      ],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "After applying the proposed pin and test changes, read AGENTS.md under “Review with Vitr — owner direction”: it still says My CRM pins 0.0.13 and describes that version’s review-copy behavior. The Constitution’s version history and decision 0002 consequences also say the active pin is 0.0.13. This conflicts with the proposal’s claim that the documents naming the active pin will move.",
+      "required_behavior": "Update the active-pin statements in AGENTS.md, Vault/docs/CONSTITUTION.md, and Vault/decisions/0002-reviewer-effort-medium.md to reflect 0.0.16 and its behavior, while retaining the history of earlier versions and the medium-effort decision.",
+      "risk": "medium",
+      "state": "open",
+      "summary": "The candidate leaves active project guidance describing Vitr 0.0.13 as the current pin, despite updating the pin to 0.0.16."
+    },
+    {
+      "acceptance_checks": [
+        "A synthetic INCOMPLETE reviewer-answer case verifies that Vitr returns a decision.",
+        "A missing unpublished range-base case verifies that Vitr reports a coverage gap rather than refusing the specification."
+      ],
+      "affected_paths": [
+        "tests/vitr-integration.test.mjs"
+      ],
+      "id": "F002",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "Run tests/vitr-integration.test.mjs: its changed assertions compare the pin hash and installed package version. There is no test showing that an INCOMPLETE reviewer answer is decided or that a missing range base is reported as a coverage gap.",
+      "required_behavior": "Add focused integration coverage for both claimed behaviors so the selected test proves the reason for the dependency update, in addition to confirming the version.",
+      "risk": "medium",
+      "state": "open",
+      "summary": "The focused test only checks the pin and installed version; it does not verify the behavioral changes used to justify adopting Vitr 0.0.16."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/decisions/0002-reviewer-effort-medium.md",
+    "Vault/docs/issues/2026-10-11-record-journey-display.md",
+    "AGENTS.md",
+    "tools/vitr.pin",
+    "tests/vitr-integration.test.mjs"
+  ],
+  "scope": [
+    "tools/vitr.pin",
+    "tests/vitr-integration.test.mjs",
+    "AGENTS.md",
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/decisions/0002-reviewer-effort-medium.md"
+  ],
+  "seal": "84ca1bf7be667b3b50bfc99b8776ee76018b23892726931488f7cdfad44e979d",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-14T23:33:24Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the pin and installed version, and exercise the reviewer-answer and missing-range-base behaviors claimed for Vitr 0.0.16.",
+      "target": "tests/vitr-integration.test.mjs"
+    }
+  ],
+  "title": "Adopt Vitr 0.0.16: every reviewer answer decides",
+  "verdict": "APPROVED"
+}

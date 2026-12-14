@@ -122,6 +122,8 @@ gitio.resolve = resolve
 gitio.exists = lambda _root, commit: commit in commits
 gitio.tree = lambda _root, commit: {p: hashlib.sha1(t.encode()).hexdigest() for p, t in commits[resolve(None, commit)]["files"].items()}
 gitio.show = lambda _root, commit, path: commits[resolve(None, commit)]["files"][path].encode()
+# The fake history carries no Spec: trailers, so no committed specification is named by a range commit.
+gitio.own_commits = lambda *_args: []
 steps._uncommitted = lambda config: []
 ran = []
 def candidate(config, commit):

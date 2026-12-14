@@ -19,15 +19,17 @@ for speed": it names `gpt-6-luna` at reasoning effort `none` and sends both to t
 reviewer host.
 
 Owner direction, Cody, 2026-12-14: "vitr should not have repeated rounds. it should verify
-everything in 1 round." That is the quality target Vitr is measured against; Vitr 0.0.13
+everything in 1 round." That is the quality target Vitr is measured against; Vitr 0.0.16
 does not guarantee it. Since 0.0.12, Vitr corrects a refusal of its own drafted
 specification inside the same propose run (`draft_correction`), records `timing` on every
 ask, propose and review run, reports `quality.timing`, `quality.draft_corrections` and
 `quality.missed_findings` in `vitr status`, and gives each review prompt the bound
 `vitr test` result. A later round can still raise a finding on unchanged content; it is
-recorded with origin `missed`. My CRM pins Vitr 0.0.13 (`tools/vitr.pin`), whose
-`vitr review` writes the reviewer's copy of the candidate file by file instead of holding a
-`git archive` of the whole commit in memory.
+recorded with origin `missed`. My CRM pins Vitr 0.0.16 (`tools/vitr.pin`), in which every reviewer
+answer decides: findings are carried as open requirements, an answer that did not read
+everything reports its `coverage_gap` beside the verdict, and the spec or receipt is still
+written (owner direction, Cody, 2026-12-14). Its `vitr review` writes the reviewer's copy of
+the candidate file by file.
 
 Every change follows one flow on canonical `main`:
 
