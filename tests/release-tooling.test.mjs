@@ -98,10 +98,21 @@ serializedReleaseTest("same-version changed My CRM bytes fail closed", async (co
   await assert.rejects(installLocal({runCommand, installedDirectoryFor: () => temporary}), /bump the package version/);
 });
 
+// The installed dependencies Node resolves for this checkout: its own node_modules, or, for a
+// committed candidate copy of it (which carries tracked files only), the nearest one above it.
+async function installedDependencies(start) {
+  for (let directory = start; ; directory = path.dirname(directory)) {
+    const candidate = path.join(directory, "node_modules");
+    if (await access(path.join(candidate, "ajv", "package.json")).then(() => true, () => false)) return candidate;
+    if (path.dirname(directory) === directory) throw new Error(`No installed dependencies above ${start}`);
+  }
+}
+
 serializedReleaseTest("fresh public checkout installs without private maintainer review state", async (context) => {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "my-crm-public-checkout-")));
   context.after(() => rm(root, {recursive: true, force: true}));
-  for (const name of ["package.json", "package-lock.json", "node_modules", "plugins", "clients", "scripts", "src", "examples", "config", "README.md", "LICENSE", "NOTICE"]) await cp(path.join(repositoryRoot, name), path.join(root, name), {recursive: true});
+  for (const name of ["package.json", "package-lock.json", "plugins", "clients", "scripts", "src", "examples", "config", "README.md", "LICENSE", "NOTICE"]) await cp(path.join(repositoryRoot, name), path.join(root, name), {recursive: true});
+  await cp(await installedDependencies(repositoryRoot), path.join(root, "node_modules"), {recursive: true});
   await assert.rejects(access(path.join(root, ".vitr")), {code: "ENOENT"});
   const publicHelper = await import(pathToFileURL(path.join(root, "scripts/codex-local-install.mjs")).href);
   const directory = path.join(root, "dist/my-crm"), harness = nativeHarness({root, directory});
