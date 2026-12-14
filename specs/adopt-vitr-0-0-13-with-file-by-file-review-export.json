@@ -1,0 +1,111 @@
+{
+  "acceptance": [
+    {
+      "criterion": "My CRM pins Vitr to commit 0e90278d8b4f7ab3701ccb8fcb51a4128938718f, and tools/vitr installs and reports version 0.0.13.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The active Vitr pin statements and integration-test literals match 0.0.13; historical sealed specifications remain unchanged.",
+      "id": "A2"
+    },
+    {
+      "criterion": "AGENTS.md accurately describes the 0.0.13 pin and file-by-file review export while retaining the one-round quality target and the documented 0.0.12 features.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Reviewer models and medium efforts remain unchanged, and the marketplace child model remains gpt-6-luna at reasoning effort none.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Package and generated client release versions advance to 0.0.77, with no public API contract version changes.",
+      "id": "A5"
+    }
+  ],
+  "base": "adb421b3c1529fdb0c1a0bfd0ab5f1a1af3fca0d",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "Proposal identifies the governing document paths and sections for the Vitr pin and reviewer configuration.",
+        "Proposal explains why the new pin preserves the accepted reviewer-model and effort decision."
+      ],
+      "affected_paths": [
+        "Vault/decisions/0002-reviewer-effort-medium.md",
+        "AGENTS.md",
+        "tools/vitr.pin"
+      ],
+      "id": "F001",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "The proposal describes changing tools/vitr.pin, updating AGENTS.md and adding a dated entry to decision 0002, but provides no citations to those governing documents or their sections. The proposal-review instructions require the proposal to cite the documents and passages it follows.",
+      "required_behavior": "Cite the relevant sections of the My CRM Constitution and the accepted reviewer-effort decision, including the section governing the current Vitr pin and effort decision, and connect the proposed update to those authorities.",
+      "risk": "low",
+      "state": "open",
+      "summary": "The proposal does not cite the governing design documents and passages supporting the pin update and the decision-record change."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md — Principles VI and IX; Governance",
+    "Vault/decisions/0001-independent-native-plugin.md — Decision and Consequences",
+    "Vault/decisions/0002-reviewer-effort-medium.md — Decision, Limit, and Consequences",
+    "Vault/docs/architecture.md — Runtime stack and Authentication boundary",
+    "AGENTS.md — Review with Vitr — owner direction; Versioning"
+  ],
+  "scope": [
+    "tools/vitr.pin",
+    "tests/vitr-integration.test.mjs",
+    "AGENTS.md",
+    "Vault/decisions/0002-reviewer-effort-medium.md",
+    "package.json",
+    "package-lock.json",
+    "plugins/",
+    "clients/"
+  ],
+  "seal": "f8e66fe755145251fdc3490484277e3fc9a002b25407904e9c24816347df365b",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-14T18:32:12Z",
+    "vitr": "0.0.12"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the installed Vitr pin and version, active pin references, reviewer configuration, and documented behavior.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify release-check behavior and deterministic 0.0.x patch progression under the new Vitr pin.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify package and generated client version updates and preservation of public API contract versions.",
+      "target": "tests/release-tooling.test.mjs"
+    }
+  ],
+  "title": "Adopt Vitr 0.0.13 with file-by-file review export",
+  "verdict": "APPROVED"
+}
