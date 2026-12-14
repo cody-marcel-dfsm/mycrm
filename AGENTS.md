@@ -122,9 +122,10 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
 - Ordinary agents run the `tools/vitr` commands and consume their results; the
   reviewer runs in its own process under `tools/vitr-reviewer.md`. A code change is
   complete when `tools/vitr review` returns `APPROVED` for the committed candidate.
-  Vitr reports every finding at once; only high-risk findings block. Repairs start
-  a delta round that re-examines what changed, and the final approval covers the
-  whole candidate.
+  Vitr reports every finding at once as a corral, never a blocker (owner direction,
+  Cody, 2026-12-14): findings are carried in the sealed specification or on the
+  receipt as open requirements to repair forward. Repairs start a delta round that
+  re-examines what changed, and the final approval covers the whole candidate.
 - Vitr, its runner, its configuration, specifications and the release tool are
   repository-maintainer workflows. The My CRM release and client packages never
   distribute them.

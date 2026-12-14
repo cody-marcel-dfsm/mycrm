@@ -8,7 +8,7 @@ import test from "node:test";
 import { workspace } from "./helpers/fake-git.mjs";
 import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
-const PIN = "0e90278d8b4f7ab3701ccb8fcb51a4128938718f";
+const PIN = "85006c085c719378a648fc0accefb966ea9c4c73";
 const realPython = execFileSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).trim();
 const read = path => readFile(join(line, path), "utf8");
 const python = (program, ...args) => execFileSync(vitrPython, ["-I", "-c", program, ...args], { encoding: "utf8" });
@@ -33,7 +33,7 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
   assert.equal(python("from importlib.metadata import entry_points\n" +
     "print([e.value for e in entry_points(group='vitr.runners') if e.name == 'node-complete'][0])").trim(),
   "mycrm_vitr_node_runner:node_complete");
-  assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.0.13");
+  assert.equal(python("from importlib.metadata import version\nprint(version('vitr'))").trim(), "0.0.14");
   // In a candidate copy .vitr/venv links to the runner's installation, so probe the ignored folder itself.
   assert.equal(execFileSync("git", ["check-ignore", ".vitr/venv"], { cwd: line, encoding: "utf8" }).trim(), ".vitr/venv");
 });
@@ -267,7 +267,7 @@ out["defect"] = [r["verdict"], [[f["kind"], f["risk"]] for f in document["findin
 print(json.dumps(out))
 `;
 
-test("under My CRM's configuration every finding needs a kind, design conflicts and requirement gaps block, and no spec field is required", async t => {
+test("under My CRM's configuration every finding needs a kind, design conflicts and requirement gaps are corrals carried in the sealed spec, and no spec field is required", async t => {
   ensureVitr();
   const root = await workspace(t, "vitr-integration");
   for (const [name, text] of [["Vault/docs/CONSTITUTION.md", "# Synthetic constitution\n"], ["Vault/docs/architecture.md", "# Synthetic architecture\n"],
@@ -280,8 +280,8 @@ test("under My CRM's configuration every finding needs a kind, design conflicts 
   const result = JSON.parse(python(KINDS, root, join(line, "vitr.toml")));
   assert.deepEqual(result.required_fields, {});
   assert.equal(result.kindless, "invalid", "a finding without a kind is not a valid answer");
-  assert.deepEqual(result.design_conflict, ["REJECTED", [["design_conflict", "high"]], false]);
-  assert.deepEqual(result.requirement_gap, ["REJECTED", [["requirement_gap", "high"]], false]);
+  assert.deepEqual(result.design_conflict, ["APPROVED", [["design_conflict", "high"]], true]);
+  assert.deepEqual(result.requirement_gap, ["APPROVED", [["requirement_gap", "high"]], true]);
   assert.deepEqual(result.defect, ["APPROVED", [["defect", "medium"]], []], "a medium defect seals and verifies without extra fields");
 });
 

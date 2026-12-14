@@ -1,0 +1,82 @@
+{
+  "acceptance": [
+    {
+      "criterion": "My CRM pins Vitr 0.0.14 at the specified commit, and the wrapper installs that pinned revision.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The integration test verifies Vitr 0.0.14 and confirms findings are carried into the sealed specification without blocking approval.",
+      "id": "A2"
+    },
+    {
+      "criterion": "AGENTS.md consistently describes findings as corrals and no longer says high-risk findings block proposals, reviews, or releases.",
+      "id": "A3"
+    }
+  ],
+  "base": "8bb98c22a707711a4aa846e3dbc61bb4790a135f",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "Check that AGENTS.md no longer says high-risk findings block proposals, reviews, or releases.",
+        "Check that its review and release flow describes recording findings and repairing forward while work proceeds.",
+        "Run tests/vitr-integration.test.mjs and verify the pin and finding behavior."
+      ],
+      "affected_paths": [
+        "AGENTS.md",
+        "tools/vitr.pin",
+        "tests/vitr-integration.test.mjs",
+        "tools/vitr-reviewer.md"
+      ],
+      "id": "F001",
+      "kind": "design_conflict",
+      "origin": "initial",
+      "reproduction": "AGENTS.md, “Review and release process,” says “only high-risk findings block” and requires review to return APPROVED before a change is complete. The proposal updates the Vitr pin and test and retains the corral section in tools/vitr-reviewer.md, but does not include AGENTS.md in scope. The candidate already contains the updated pin and test, while AGENTS.md still states the conflicting rule.",
+      "required_behavior": "Include AGENTS.md in the change and align its Vitr and release-process instructions with the corral direction: findings are recorded and carried as requirements, with failures routed for repair while work proceeds.",
+      "risk": "high",
+      "state": "open",
+      "summary": "The proposed scope leaves AGENTS.md with a rule that high-risk findings block, conflicting with the corral behavior the proposal adopts."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md",
+    "Vault/docs/architecture.md",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/decisions/0002-reviewer-effort-medium.md",
+    "AGENTS.md",
+    "tools/vitr-reviewer.md"
+  ],
+  "scope": [
+    "AGENTS.md",
+    "tools/vitr.pin",
+    "tests/vitr-integration.test.mjs"
+  ],
+  "seal": "341107b8d0878713fc6aef5d126fe79a4256da4e422205cc763286bf21ffce5f",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-14T19:53:51Z",
+    "vitr": "0.0.14"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify the pinned Vitr revision, installation behavior, and My CRM’s finding-handling policy.",
+      "target": "tests/vitr-integration.test.mjs"
+    }
+  ],
+  "title": "Adopt Vitr 0.0.14 corral behavior",
+  "verdict": "APPROVED"
+}
