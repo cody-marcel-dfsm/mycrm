@@ -123,6 +123,12 @@ async function files(directory) {
   return Object.fromEntries(Object.entries(found).filter(([, text]) => text !== null));
 }
 
+// When the line is Vitr's candidate copy, the nested check's tests reach the installed Vitr through
+// the project's one checkout (tests/helpers/vitr-fixture.mjs), which the masked home hides: show its
+// tools read-only at their own path, as the installation itself is shown.
+const checkoutTools = (line) => path.resolve(checkout) === path.resolve(line) ? []
+  : [[path.join(checkout, "tools"), path.join(checkout, "tools")]];
+
 // Runs argv in the arrangement with only `writable` mounted writable; returns its outputs.
 async function arranged(line, writable, argv, {venv = null, extra = [], git = realGit, env = {}} = {}) {
   // Scratch output folders hold Vitr state, candidate copies and their links: they live in this
@@ -209,7 +215,7 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   await exec(path.join(checkout, "tools/vitr"), ["--version"]);
   const venv = path.join(checkout, ".vitr/venv");
   // The installation's scripts name its real location; in a candidate copy .vitr/venv links there.
-  const installed = await realpath(venv), extra = [[installed, installed]];
+  const installed = await realpath(venv), extra = [[installed, installed], ...checkoutTools(line)];
   // A candidate copy's repository reads the line's objects through its alternates; keep them visible.
   const alternates = await readFile(path.join(checkout, ".git/objects/info/alternates"), "utf8").catch(() => "");
   for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
@@ -254,7 +260,7 @@ test("the gate runs and records a nonempty specification range's tests and fails
   assert.ok(changed.length > 0, "the range changes a specification");
   const expected = await Promise.all(changed.map(async (name) => [name, JSON.parse(await git("show", `${head}:${name}`)).seal, "APPROVED"]));
   await exec(path.join(checkout, "tools/vitr"), ["--version"]);
-  const venv = path.join(checkout, ".vitr/venv"), installed = await realpath(venv), extra = [[installed, installed]];
+  const venv = path.join(checkout, ".vitr/venv"), installed = await realpath(venv), extra = [[installed, installed], ...checkoutTools(line)];
   const alternates = await readFile(path.join(checkout, ".git/objects/info/alternates"), "utf8").catch(() => "");
   for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
   const status = await git("--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all");
