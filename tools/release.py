@@ -17,11 +17,18 @@ ci-base   the commit a CI run's range starts from, from the GitHub event (used b
 The release reads no specification. Vitr reviews protected effects with heightened
 scrutiny at proposal and review and seals only a specification it will approve; the
 release proceeds on the approved receipt for the candidate's code.
+
+prepare --build-evidence PATH is the build's release: a build agent's checkout, detached at
+the candidate, holds no implementer receipt. The build host's evidence
+(pu-plugin-build-evidence/1, from the build's own release check) must name this project and
+the candidate; it stands in for the receipt, and the record stores its sha256, its release
+check verdict and its problems, which the build reports and which never stop the release.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -41,6 +48,9 @@ JOB = "test"
 REMOTE = "origin"
 BASELINE = "refs/remotes/origin/main"
 PACKAGE = "my-crm"
+# The build host's release-check evidence for a release on a build agent.
+EVIDENCE_KIND = "pu-plugin-build-evidence/1"
+PROJECT = "mycrm"
 # The canonical plugin manifests and every generated client package's manifests, each
 # carrying the release version.
 CANONICAL = "plugins/my-crm"
@@ -244,6 +254,30 @@ def approved_receipt(root: Path, digest: str) -> dict:
     return receipt
 
 
+def build_evidence(path: Path, candidate: str) -> dict:
+    """The build host's release-check evidence for this project's candidate, as the release
+    record stores it: the file's sha256, its release check verdict and its problems. A REJECTED
+    verdict or recorded problems are kept for the build's report; they never refuse."""
+    try:
+        data = Path(path).read_bytes()
+        value = json.loads(data)
+    except (OSError, ValueError) as error:
+        raise ReleaseError(f"The build evidence is not readable JSON: {error}") from None
+    if not isinstance(value, dict) or value.get("kind") != EVIDENCE_KIND:
+        raise ReleaseError(f"The build evidence is not {EVIDENCE_KIND}")
+    if value.get("project") != PROJECT:
+        raise ReleaseError(f"The build evidence names project {value.get('project')!r}, not {PROJECT}")
+    if value.get("commit") != candidate:
+        raise ReleaseError("The build evidence names another commit than the candidate")
+    check = value.get("release_check")
+    verdict = check.get("verdict") if isinstance(check, dict) else None
+    problems = value.get("problems")
+    return {"sha256": hashlib.sha256(data).hexdigest(),
+            # The host records no release check, or a malformed one, as null with its problems.
+            "verdict": verdict if isinstance(verdict, str) else None,
+            "problems": problems if isinstance(problems, list) else ["The build evidence's problems are not a list"]}
+
+
 # Safety checks -------------------------------------------------------------
 
 def safety_checks(root: Path) -> list[str]:
@@ -358,15 +392,18 @@ def status(root: Path) -> dict:
     return dict(result, state="PREPARE", reason="Committed work awaits release")
 
 
-def prepare(root: Path, candidate: str) -> dict:
+def prepare(root: Path, candidate: str, evidence_path: Path | None = None) -> dict:
     if not HEX40.match(candidate):
         raise ReleaseError("--candidate must be a full 40-character commit")
-    if git(root, "symbolic-ref", "--quiet", "HEAD") != "refs/heads/main":
+    # A build's release reads its own evidence; a build agent's checkout is detached at the candidate.
+    evidence = build_evidence(evidence_path, candidate) if evidence_path is not None else None
+    if evidence is None and run_git(root, ["symbolic-ref", "--quiet", "HEAD"]).stdout.strip() != "refs/heads/main":
         raise ReleaseError("Release from the canonical main checkout")
     if git(root, "status", "--porcelain=v1", "--untracked-files=all"):
         raise ReleaseError("The working tree is not clean; commit every change first")
     if git(root, "rev-parse", "HEAD") != candidate:
-        raise ReleaseError("The candidate is not the current main commit")
+        raise ReleaseError("The candidate is not the checked-out HEAD commit" if evidence
+                           else "The candidate is not the current main commit")
     target = destination(root)
     git(root, "fetch", "--quiet", REMOTE, f"+refs/heads/main:{BASELINE}")
     baseline = git(root, "rev-parse", BASELINE)
@@ -380,8 +417,9 @@ def prepare(root: Path, candidate: str) -> dict:
     if existing and existing[0] != candidate:
         raise ReleaseError(f"{branch} already exists at {existing[0]}; release a new version")
     digest = code_digest(root, candidate)
-    # Non-code changes leave the reviewed code, and so its receipt, unaffected.
-    receipt = None if digest == code_digest(root, baseline) else approved_receipt(root, digest)
+    # Non-code changes leave the reviewed code, and so its receipt, unaffected. A build's
+    # release check evidence stands in for the receipt the build agent's checkout does not hold.
+    receipt = None if evidence or digest == code_digest(root, baseline) else approved_receipt(root, digest)
     checks = safety_checks(root)
     if git(root, "status", "--porcelain=v1", "--untracked-files=all") or git(root, "rev-parse", "HEAD") != candidate:
         raise ReleaseError("The checks changed the checkout; nothing was pushed")
@@ -392,8 +430,10 @@ def prepare(root: Path, candidate: str) -> dict:
     remote = git(root, "ls-remote", REMOTE, f"refs/heads/{branch}").split()
     if not remote or remote[0] != candidate:
         raise ReleaseError(f"{branch} reads back {remote[:1]}, not {candidate}")
+    review = ({"build_evidence": evidence} if evidence
+              else {"receipt": receipt and receipt.get("request_sha256")})
     record = {"kind": "mycrm-release/1", "candidate": candidate, "baseline": baseline, "branch": branch,
-              **versions, "code_sha256": digest, "receipt": receipt and receipt.get("request_sha256"),
+              **versions, "code_sha256": digest, **review,
               "safety_checks": checks, "destination": target, "prepared": utc_now()}
     path = record_path(root, candidate)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -449,6 +489,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("status", help="where main stands against origin/main")
     first = commands.add_parser("prepare", help="check versions, the receipt and the product, push the release branch")
     first.add_argument("--candidate", required=True)
+    first.add_argument("--build-evidence", type=Path, default=None,
+                       help="the build host's pu-plugin-build-evidence/1 file, in place of the Vitr receipt")
     second = commands.add_parser("publish", help="wait for CI, then fast-forward main")
     second.add_argument("--candidate", required=True)
     second.add_argument("--deadline", type=int, default=1800, help="seconds to wait for CI")
@@ -466,7 +508,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "version":
             result = write_version(root)
         elif args.command == "prepare":
-            result = prepare(root, args.candidate)
+            result = prepare(root, args.candidate, args.build_evidence)
         else:
             result = publish(root, args.candidate, args.deadline, args.interval)
     except (ReleaseError, OSError, ValueError, KeyError) as error:

@@ -4,6 +4,7 @@
 // stand-in for GitHub's public REST API. No Git repository is created.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -375,6 +376,121 @@ test("release version metadata is code, so a version-only release still needs it
   assert.notEqual(result.code, 0);
   assert.match(result.output, /No approved Vitr receipt/);
   assert.equal(r.remoteRef("refs/heads/release/0.0.1"), null);
+});
+
+// The build host's release-check evidence (pu-plugin-build-evidence/1), written outside the checkout.
+async function buildEvidence(t, commit, fields = {}) {
+  const folder = await workspace(t, "vitr-release-evidence");
+  const path = join(folder, "bos-plugin-build-evidence.json");
+  const text = JSON.stringify({ kind: "pu-plugin-build-evidence/1", project: "mycrm", submission: "synthetic", commit,
+    host_contract_sha256: "a".repeat(64), problems: [],
+    release_check: { category: "release_check", status: "PASSED", exit_code: 0, verdict: "APPROVED", base: null, specs: [],
+      check_problems: [], stdout_sha256: "b".repeat(64) }, ...fields }, null, 2);
+  await writeFile(path, text);
+  return { path, sha256: createHash("sha256").update(text).digest("hex") };
+}
+
+test("a build agent's checkout detached at the candidate prepares on the build's evidence without a receipt", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { commit } = await r.candidate();
+  r.repo.checkout(commit);
+  assert.equal(r.repo.head, commit, "HEAD is detached at the candidate");
+  const evidence = await buildEvidence(t, commit);
+  const result = await r.release(["prepare", "--candidate", commit, "--build-evidence", evidence.path]);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.record.branch, "release/0.0.1");
+  assert.deepEqual(result.record.build_evidence, { sha256: evidence.sha256, verdict: "APPROVED", problems: [] });
+  assert.equal("receipt" in result.record, false, "the evidence stands in for the receipt");
+  assert.deepEqual(result.record.safety_checks, ["test", "build", "check:release"]);
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), commit);
+  // The clean-tree and HEAD checks still hold for a detached checkout.
+  r.repo.untracked = ["stray.txt"];
+  let refused = await r.release(["prepare", "--candidate", commit, "--build-evidence", evidence.path]);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.output, /not clean/);
+  r.repo.untracked = [];
+  r.repo.checkout(r.published);
+  refused = await r.release(["prepare", "--candidate", commit, "--build-evidence", evidence.path]);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.output, /not the checked-out HEAD commit/);
+});
+
+test("a REJECTED release check and its problems are recorded, not refused", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { commit } = await r.candidate();
+  r.repo.checkout(commit);
+  const problems = ["The release check failed"];
+  const evidence = await buildEvidence(t, commit, { problems,
+    release_check: { category: "release_check", status: "FAILED", exit_code: 1, verdict: "REJECTED", check_problems: ["T1 failed"] } });
+  const result = await r.release(["prepare", "--candidate", commit, "--build-evidence", evidence.path]);
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(result.record.build_evidence, { sha256: evidence.sha256, verdict: "REJECTED", problems });
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), commit);
+});
+
+test("malformed or missing release-check data and problems are recorded by the documented rule, never refused", { timeout: 240_000 }, async t => {
+  const NOT_LIST = "The build evidence's problems are not a list";
+  for (const [fields, verdict, problems] of [
+    [{ release_check: null, problems: ["The build has no readable stage session"] }, null, ["The build has no readable stage session"]],
+    [{ release_check: ["release_check"] }, null, []],
+    [{ release_check: { category: "release_check", status: "PASSED" } }, null, []],
+    [{ release_check: { category: "release_check", verdict: 1 } }, null, []],
+    // A status inconsistent with the verdict is the host's to report; the verdict is recorded as given.
+    [{ release_check: { category: "release_check", status: "FAILED", exit_code: 1, verdict: "APPROVED" } }, "APPROVED", []],
+    [{ problems: undefined }, "APPROVED", [NOT_LIST]],
+    [{ problems: "one problem" }, "APPROVED", [NOT_LIST]],
+  ]) {
+    const r = await releaseRepository(t);
+    const { commit } = await r.candidate();
+    r.repo.checkout(commit);
+    const evidence = await buildEvidence(t, commit, fields);
+    const result = await r.release(["prepare", "--candidate", commit, "--build-evidence", evidence.path]);
+    assert.equal(result.code, 0, `${JSON.stringify(fields)}: ${result.output}`);
+    assert.deepEqual(result.record.build_evidence, { sha256: evidence.sha256, verdict, problems }, JSON.stringify(fields));
+  }
+});
+
+test("evidence of another kind, commit or project, or unreadable evidence, is refused without pushing", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { commit } = await r.candidate();
+  r.repo.checkout(commit);
+  for (const [fields, pattern] of [[{ kind: "pu-plugin-build-evidence/2" }, /not pu-plugin-build-evidence\/1/],
+    [{ commit: r.published }, /names another commit/], [{ project: "bosops" }, /names project 'bosops', not mycrm/]]) {
+    const evidence = await buildEvidence(t, commit, fields);
+    const result = await r.release(["prepare", "--candidate", commit, "--build-evidence", evidence.path]);
+    assert.notEqual(result.code, 0, result.output);
+    assert.match(result.output, pattern);
+  }
+  const folder = await workspace(t, "vitr-release-evidence");
+  await writeFile(join(folder, "broken.json"), "{");
+  for (const path of [join(folder, "broken.json"), join(folder, "missing.json")]) {
+    const result = await r.release(["prepare", "--candidate", commit, "--build-evidence", path]);
+    assert.notEqual(result.code, 0, result.output);
+    assert.match(result.output, /build evidence is not readable JSON/);
+  }
+  await writeFile(join(folder, "list.json"), "[]");
+  const listed = await r.release(["prepare", "--candidate", commit, "--build-evidence", join(folder, "list.json")]);
+  assert.notEqual(listed.code, 0, listed.output);
+  assert.match(listed.output, /not pu-plugin-build-evidence\/1/);
+  assert.equal(r.remoteRef("refs/heads/release/0.0.1"), null, "nothing was pushed");
+});
+
+test("without --build-evidence a release still needs canonical main and an approved receipt", { timeout: 120_000 }, async t => {
+  const r = await releaseRepository(t);
+  const { spec, commit } = await r.candidate();
+  r.repo.checkout(commit);
+  let result = await r.release(["prepare", "--candidate", commit]);
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /canonical main checkout/);
+  r.repo.checkout("refs/heads/main");
+  result = await r.release(["prepare", "--candidate", commit]);
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /No approved Vitr receipt/);
+  const receipt = await r.approve(spec, commit);
+  result = await r.release(["prepare", "--candidate", commit]);
+  assert.equal(result.code, 0, result.output);
+  assert.equal(result.record.receipt, receipt.request_sha256);
+  assert.equal("build_evidence" in result.record, false);
 });
 
 // Publishes a prepared candidate against a successful CI run on its release branch.

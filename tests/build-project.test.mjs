@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
 
 import {workspace} from "./helpers/fake-git.mjs";
+import {checkout} from "./helpers/vitr-fixture.mjs";
 
 const root = new URL("../", import.meta.url);
 const definition = JSON.parse(await readFile(new URL("build-project.json", root), "utf8"));
@@ -204,12 +205,13 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   if (process.env[NESTED] === "1") return;
   await access(BWRAP).catch(() => assert.fail("The host arrangement needs bubblewrap at " + BWRAP));
   const line = fileURLToPath(root).replace(/\/$/, "");
-  await exec(path.join(line, "tools/vitr"), ["--version"]);
-  const venv = path.join(line, ".vitr/venv");
+  // The installed Vitr and the repository's object stores are the project's one checkout's.
+  await exec(path.join(checkout, "tools/vitr"), ["--version"]);
+  const venv = path.join(checkout, ".vitr/venv");
   // The installation's scripts name its real location; in a candidate copy .vitr/venv links there.
   const installed = await realpath(venv), extra = [[installed, installed]];
   // A candidate copy's repository reads the line's objects through its alternates; keep them visible.
-  const alternates = await readFile(path.join(line, ".git/objects/info/alternates"), "utf8").catch(() => "");
+  const alternates = await readFile(path.join(checkout, ".git/objects/info/alternates"), "utf8").catch(() => "");
   for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
   const head = (await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim();
   const status = (await exec("git", ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout;
@@ -251,9 +253,9 @@ test("the gate runs and records a nonempty specification range's tests and fails
   const changed = (await git("diff", "--name-only", "--diff-filter=AM", base, head, "--", "specs/")).split("\n").filter(Boolean);
   assert.ok(changed.length > 0, "the range changes a specification");
   const expected = await Promise.all(changed.map(async (name) => [name, JSON.parse(await git("show", `${head}:${name}`)).seal, "APPROVED"]));
-  await exec(path.join(line, "tools/vitr"), ["--version"]);
-  const venv = path.join(line, ".vitr/venv"), installed = await realpath(venv), extra = [[installed, installed]];
-  const alternates = await readFile(path.join(line, ".git/objects/info/alternates"), "utf8").catch(() => "");
+  await exec(path.join(checkout, "tools/vitr"), ["--version"]);
+  const venv = path.join(checkout, ".vitr/venv"), installed = await realpath(venv), extra = [[installed, installed]];
+  const alternates = await readFile(path.join(checkout, ".git/objects/info/alternates"), "utf8").catch(() => "");
   for (const store of alternates.split("\n").filter(Boolean)) extra.push([store, store]);
   const status = await git("--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all");
   const gate = [path.join(line, "tools/vitr"), "check", "--base", base, "--context", "build"];

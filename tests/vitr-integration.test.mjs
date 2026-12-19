@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { workspace } from "./helpers/fake-git.mjs";
-import { ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
+import { checkout, ensureVitr, line, vitrPython } from "./helpers/vitr-fixture.mjs";
 
 const PIN = "ecb00110c74a18008d32b59e218752dc263a929a";
 const realPython = execFileSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).trim();
@@ -28,8 +28,9 @@ test("the wrapper installs Vitr at the pin with the repository's runner into ign
   assert.match(wrapper, /exec "\$venv\/bin\/vitr" -C "\$ROOT" "\$@"/);
   assert.match(await read(".gitignore"), /^\.vitr\/$/m);
   ensureVitr();
-  assert.ok((await readFile(join(line, ".vitr/venv/pin"), "utf8")).startsWith(`${PIN} `));
-  assert.match(execFileSync(join(line, "tools/vitr"), ["--version"], { encoding: "utf8" }), /^vitr /);
+  // The installation is the project's one checkout's; a candidate copy runs it, never installing its own.
+  assert.ok((await readFile(join(checkout, ".vitr/venv/pin"), "utf8")).startsWith(`${PIN} `));
+  assert.match(execFileSync(join(checkout, "tools/vitr"), ["--version"], { encoding: "utf8" }), /^vitr /);
   assert.equal(python("from importlib.metadata import entry_points\n" +
     "print([e.value for e in entry_points(group='vitr.runners') if e.name == 'node-complete'][0])").trim(),
   "mycrm_vitr_node_runner:node_complete");
@@ -209,7 +210,8 @@ test("the build context refuses Vitr's model steps", async t => {
   ensureVitr();
   const proposal = join(await workspace(t, "vitr-integration"), "proposal.md");
   await writeFile(proposal, "# Synthetic\n");
-  const result = spawnSync(join(line, "tools/vitr"), ["propose", "--context", "build", proposal], { cwd: line, encoding: "utf8" });
+  // The checkout's installed Vitr, as tools/vitr runs it, on the tree under test.
+  const result = spawnSync(join(checkout, ".vitr/venv/bin/vitr"), ["-C", line, "propose", "--context", "build", proposal], { cwd: line, encoding: "utf8" });
   assert.equal(result.status, 4, result.stdout + result.stderr);
   assert.match(result.stdout, /POLICY/);
 });

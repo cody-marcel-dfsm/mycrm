@@ -142,6 +142,8 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
   and owns the SLA clock from its original admission. The approved receipt the release
   checks stays in the code line's `.vitr/receipts/`, written there by the
   implementation's own review; it is not uploaded, and the build runs no model review.
+  The build releases on a build agent from its own release check instead (the
+  `--build-evidence` path below).
 - `npm run release:prepare -- --candidate <sha>` (`tools/release.py prepare`)
   requires clean canonical `main` at the candidate and a fast-forward of the fetched
   `origin/main`; a release version greater than published main's, carried by
@@ -152,7 +154,24 @@ Governing constitution: `Vault/docs/CONSTITUTION.md`.
   `npm test`, `npm run build` and `npm run check:release`. It then pushes the exact
   candidate to `release/<version>` and records the baseline and the destination
   repository. Release refs are version-named; an existing release ref at another
-  commit needs a new version.
+  commit needs a new version. A detached HEAD is refused as not canonical `main`.
+- `npm run release:prepare -- --candidate <sha> --build-evidence <path>` is the build's
+  release on a build agent, whose checkout is detached at the candidate and holds no
+  implementer receipt. The build host writes the evidence from the build's own
+  `release_check` category record and its parsed `vitr check` result (kind
+  `pu-plugin-build-evidence/1`; production-utilities `Vault/docs/architecture.md`
+  "Plugin publication on agents"). Prepare refuses evidence that is unreadable, not a
+  JSON object, of another kind, or names a `project` other than `mycrm` or a `commit`
+  other than the candidate. It requires a clean checkout whose HEAD is the candidate
+  (detached or on a branch) in place of canonical `main`, and the evidence in place of
+  the receipt; every other check above runs unchanged (fast-forward, versions,
+  release ref, `npm test`, `npm run build`, `npm run check:release`). The release
+  record stores `build_evidence` in place of `receipt`: the file's sha256, its
+  `release_check.verdict` (null when the host recorded no release check or a malformed
+  one) and its `problems` (a non-list value is recorded as one problem saying so). The
+  build reports a failed or REJECTED check and every problem with the build, and the
+  change still publishes (owner direction, 2026-12-13: builds run on agents); the
+  verdict, the release check's status and the problems never refuse preparation.
 - `npm run release:publish -- --candidate <sha>` waits, with a deadline, for the
   newest `ci.yml` push run of that commit on that release branch to succeed with a
   successful `test` job, read over GitHub's unauthenticated public REST API, then

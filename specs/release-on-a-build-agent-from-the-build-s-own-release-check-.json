@@ -1,0 +1,127 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Build-agent preparation accepts a clean checkout whose HEAD matches the candidate, including detached HEAD, and uses validated build evidence instead of an implementer receipt.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The release record stores the evidence file hash, a string release-check verdict or null, and the evidence problems list or the specified fallback problem; verdict, status, and problems do not prevent preparation.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Build evidence that is unreadable, malformed, the wrong kind, project, or commit is handled as specified without pushing; ordinary preparation still requires canonical main and an approved receipt, and detached HEAD reports a clear canonical-main refusal.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Vitr tests running in candidate copies use the checkout's installed Vitr and object-store context without attempting a network installation.",
+      "id": "A4"
+    },
+    {
+      "criterion": "The release version advances only the 0.0.x patch component and stays consistent across package metadata, canonical manifests, and generated clients.",
+      "id": "A5"
+    }
+  ],
+  "base": "d5b0144ef208d8aacf5fa006ae1b11e8beb71621",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "pu-plugin-build-evidence/1 build evidence",
+    "release record build_evidence object"
+  ],
+  "findings": [
+    {
+      "acceptance_checks": [
+        "Malformed, unreadable, wrong-kind, wrong-project, and wrong-commit evidence is recorded and reported without preventing release preparation.",
+        "AGENTS.md documents the same forward-flow behavior.",
+        "Tests cover each evidence validation failure and confirm preparation is not refused."
+      ],
+      "affected_paths": [
+        "AGENTS.md",
+        "tools/release.py",
+        "tests/vitr-release.test.mjs"
+      ],
+      "id": "F001",
+      "kind": "design_conflict",
+      "origin": "initial",
+      "reproduction": "The proposal's Build-evidence rule says unreadable, malformed, wrong-kind, wrong-project, or wrong-commit evidence is refused and nothing is pushed. This is a release refusal based on recorded evidence, contrary to Constitution Principle IX and the reviewer instruction 'Corrals, not blockers,' which says requirements must keep releases flowing and failures must be reported to their owner for forward repair. AGENTS.md's build-evidence section also specifies refusal for these cases.",
+      "required_behavior": "Update AGENTS.md's build-evidence rule as part of the change and define behavior that reports malformed or mismatched evidence to its owner while allowing release flow to continue, consistent with Constitution Principle IX. Preserve the evidence details and report the validation problem in the build result.",
+      "risk": "high",
+      "state": "open",
+      "summary": "Requiring invalid or mismatched build evidence to be refused conflicts with the corrals requirement that failures be reported and repaired forward without stopping a build or release."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md — Principle IX, Corrals keep work flowing",
+    "AGENTS.md — Build-evidence rule and corrals requirement",
+    "Vault/decisions/0001-independent-native-plugin.md",
+    "Vault/decisions/0002-reviewer-effort-medium.md",
+    "Vault/docs/issues/2026-10-11-record-journey-display.md"
+  ],
+  "scope": [
+    "AGENTS.md",
+    "tools/release.py",
+    "tests/vitr-release.test.mjs",
+    "tests/helpers/vitr-fixture.mjs",
+    "tests/build-project.test.mjs",
+    "tests/vitr-integration.test.mjs",
+    "tests/vitr-node-runner.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/**",
+    "clients/**"
+  ],
+  "seal": "8b8183afd7ca1610b7fa7bc08cba37aa8ab3c2480f5c7eaeaa862c1006456990",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-19T17:38:25Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A5"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify build-evidence preparation, evidence recording and malformed-input handling, ordinary receipt-based preparation, and release-version consistency.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify Vitr integration from candidate-copy context uses the checkout installation.",
+      "target": "tests/vitr-integration.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify node-complete runner uses the installed Vitr while executing candidate-copy tests.",
+      "target": "tests/vitr-node-runner.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Verify build checks resolve Vitr and Git object alternates from the checkout.",
+      "target": "tests/build-project.test.mjs"
+    }
+  ],
+  "title": "Release on a build agent from the build's own release-check evidence",
+  "verdict": "APPROVED"
+}
