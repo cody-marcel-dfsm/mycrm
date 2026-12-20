@@ -1,0 +1,55 @@
+{
+  "acceptance": [],
+  "base": "95a2092ce233f7692d72d73c8047bf064dc5d35b",
+  "change_class": "docs_only",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "fields": {
+    "design_documents": "Vault/docs/design/vitr-governing-design.md"
+  },
+  "findings": [
+    {
+      "acceptance_checks": [
+        "A proposal with no covering design receives a requirement_gap identifying the design to write, and still produces a sealed specification.",
+        "A proposal with a covering design records its repository-relative path in design_documents.",
+        "A proposal that names a nonexistent or non-covering design receives a requirement_gap and still produces a sealed specification."
+      ],
+      "affected_paths": [
+        "Vault/docs/design/vitr-governing-design.md",
+        "vitr.toml",
+        "tools/vitr-reviewer.md"
+      ],
+      "id": "F001",
+      "kind": "design_conflict",
+      "origin": "initial",
+      "reproduction": "The proposal's recommended change says Vitr refuses a draft that names no existing design. The governing design, Vault/docs/design/vitr-governing-design.md, section “Every proposal names its governing design,” repeats that behavior. Constitution Principle IX requires checks to guide and record findings while work keeps flowing; the reviewer instructions likewise say findings are corrals and never blockers.",
+      "required_behavior": "Revise the governing design and proposal so an absent or non-covering design is recorded as a requirement_gap that Vitr carries forward, without preventing specification sealing. Keep the reviewer response's design_documents value empty when no existing design covers the change.",
+      "risk": "high",
+      "state": "open",
+      "summary": "The proposal makes an empty design field prevent a draft from sealing, which conflicts with the governing corral requirement that findings keep work flowing."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md#Principle IX: Corrals keep work flowing",
+    "Vault/docs/design/vitr-governing-design.md#Every proposal names its governing design",
+    "tools/vitr-reviewer.md#Every proposal names its governing design"
+  ],
+  "scope": [
+    "vitr.toml",
+    "tools/vitr-reviewer.md"
+  ],
+  "seal": "b0d91edfa5b174f97dd4abede0ebb9c369b64e38658d018462a9b90c51537399",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-20T16:02:54Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [],
+  "title": "Every Vitr proposal names its governing design",
+  "verdict": "APPROVED"
+}
