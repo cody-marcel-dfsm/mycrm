@@ -1,6 +1,15 @@
 {
-  "acceptance": [],
-  "base": "95a2092ce233f7692d72d73c8047bf064dc5d35b",
+  "acceptance": [
+    {
+      "criterion": "Vitr integration tests assert design_documents is the sole required specification field and verify sealing behavior for proposals that name a governing design.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The integration tests verify that a proposal naming no design receives a requirement_gap while still producing a sealed specification.",
+      "id": "A2"
+    }
+  ],
+  "base": "ab7b72229775bc54fff51831e7a30b508a3b5341",
   "change_class": "docs_only",
   "classifications": {
     "authentication": "none",
@@ -13,23 +22,24 @@
   "findings": [
     {
       "acceptance_checks": [
-        "A proposal with no covering design receives a requirement_gap identifying the design to write, and still produces a sealed specification.",
+        "A proposal with no covering design receives a requirement_gap and still produces a sealed specification.",
         "A proposal with a covering design records its repository-relative path in design_documents.",
-        "A proposal that names a nonexistent or non-covering design receives a requirement_gap and still produces a sealed specification."
+        "A proposal naming a nonexistent or non-covering design receives a requirement_gap and still produces a sealed specification."
       ],
       "affected_paths": [
         "Vault/docs/design/vitr-governing-design.md",
+        "tests/vitr-integration.test.mjs",
         "vitr.toml",
         "tools/vitr-reviewer.md"
       ],
       "id": "F001",
       "kind": "design_conflict",
       "origin": "initial",
-      "reproduction": "The proposal's recommended change says Vitr refuses a draft that names no existing design. The governing design, Vault/docs/design/vitr-governing-design.md, section “Every proposal names its governing design,” repeats that behavior. Constitution Principle IX requires checks to guide and record findings while work keeps flowing; the reviewer instructions likewise say findings are corrals and never blockers.",
-      "required_behavior": "Revise the governing design and proposal so an absent or non-covering design is recorded as a requirement_gap that Vitr carries forward, without preventing specification sealing. Keep the reviewer response's design_documents value empty when no existing design covers the change.",
+      "reproduction": "The proposal's Recommended change requires a proposal naming no design to remain unsealed. Vault/docs/design/vitr-governing-design.md, section “Every proposal names its governing design,” says the same. Constitution Principle IX requires checks to guide and record findings while work keeps flowing; the reviewer instructions say findings are corrals and never blockers. The existing specification also carries F001 requiring absent or non-covering designs to produce a requirement_gap without preventing sealing.",
+      "required_behavior": "Update the governing design and proposal so an absent or non-covering design is recorded as a requirement_gap that Vitr carries forward without preventing specification sealing. Update tests/vitr-integration.test.mjs to cover that behavior; include Vault/docs/design/vitr-governing-design.md in the change scope because it currently states the conflicting behavior.",
       "risk": "high",
       "state": "open",
-      "summary": "The proposal makes an empty design field prevent a draft from sealing, which conflicts with the governing corral requirement that findings keep work flowing."
+      "summary": "The proposal says a proposal with no named design remains unsealed, which conflicts with the governing corral requirement that findings must not prevent specification sealing."
     }
   ],
   "kind": "vitr-spec/1",
@@ -38,18 +48,29 @@
     "Vault/docs/design/vitr-governing-design.md#Every proposal names its governing design",
     "tools/vitr-reviewer.md#Every proposal names its governing design"
   ],
+  "replaces": "b0d91edfa5b174f97dd4abede0ebb9c369b64e38658d018462a9b90c51537399",
   "scope": [
-    "vitr.toml",
-    "tools/vitr-reviewer.md"
+    "tests/vitr-integration.test.mjs"
   ],
-  "seal": "b0d91edfa5b174f97dd4abede0ebb9c369b64e38658d018462a9b90c51537399",
+  "seal": "25808d9f07ccfdd522fcb4baf9f0687af5a2de705d827094d1450bf7bbd9b37c",
   "stamp": {
     "engine": "codex",
     "model": "gpt-6-luna",
-    "time": "2026-12-20T16:02:54Z",
+    "time": "2026-12-20T18:30:05Z",
     "vitr": "0.0.16"
   },
-  "tests": [],
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise Vitr configuration and proposal sealing behavior for present and absent design_documents values.",
+      "target": "tests/vitr-integration.test.mjs"
+    }
+  ],
   "title": "Every Vitr proposal names its governing design",
   "verdict": "APPROVED"
 }

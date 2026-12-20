@@ -165,7 +165,8 @@ test("vitr.toml names the private corpus, the code, the runner and a determinist
   assert.equal(config.decisions, "Vault/decisions/");
   assert.equal(config.history, "Vault/docs/issues/");
   assert.deepEqual(config.indexes, []);
-  assert.deepEqual(config.required_fields, {});
+  // Every proposal names its governing design (Vault/docs/design/vitr-governing-design.md).
+  assert.deepEqual(Object.keys(config.required_fields), ["design_documents"]);
   assert.equal(config.instructions, "tools/vitr-reviewer.md");
   assert.deepEqual(config.engines, ["codex", "claude"]);
   // Owner direction, Cody, 2026-12-10 (the fast models) and 2026-12-14 (effort): "I want to use the
@@ -238,11 +239,12 @@ def exists(at, commit):
     return commit == BASE
 gitio.resolve, gitio.git, gitio.exists = resolve, git, exists
 c = configuration.parse(root, tomllib.loads(Path(sys.argv[2]).read_text()))
-def answer(findings):
+DESIGN = [{"name": "design_documents", "value": "Vault/docs/architecture.md"}]
+def answer(findings, fields=DESIGN):
     return {"status": "COMPLETE", "missing": None, "title": "Synthetic change", "change_class": "bug_fix",
             "scope": ["source.mjs", "tests/"], "acceptance": [{"id": "A1", "criterion": "Synthetic criterion"}],
             "tests": [{"id": "T1", "layer": "unit", "target": "tests/fixed.test.mjs", "covers": ["A1"], "purpose": "Synthetic proof"}],
-            "data_types": [], "fields": [], "findings": findings, "references": [],
+            "data_types": [], "fields": fields, "findings": findings, "references": [],
             "classifications": {"protected_effects": [], "authentication": "none"}}
 def finding(kind, risk="low"):
     f = {"id": None, "kind": kind, "risk": risk, "summary": "synthetic", "reproduction": "synthetic",
@@ -265,11 +267,12 @@ for kind in ("design_conflict", "requirement_gap"):
 r = steps.complete_propose(c, run, answer([finding("defect", "medium")]))
 if "spec" not in r: sys.exit(json.dumps(r)[:3000])
 document = json.loads(Path(r["spec"]).read_text())
+out["no_design"] = "spec" in steps.complete_propose(c, assemble(), answer([], fields=[]))
 out["defect"] = [r["verdict"], [[f["kind"], f["risk"]] for f in document["findings"]], specs.verify(document, c)]
 print(json.dumps(out))
 `;
 
-test("under My CRM's configuration every finding needs a kind, design conflicts and requirement gaps are corrals carried in the sealed spec, and no spec field is required", async t => {
+test("under My CRM's configuration every finding needs a kind, design conflicts and requirement gaps are corrals carried in the sealed spec, and every spec names its governing design", async t => {
   ensureVitr();
   const root = await workspace(t, "vitr-integration");
   for (const [name, text] of [["Vault/docs/CONSTITUTION.md", "# Synthetic constitution\n"], ["Vault/docs/architecture.md", "# Synthetic architecture\n"],
@@ -280,11 +283,12 @@ test("under My CRM's configuration every finding needs a kind, design conflicts 
   }
   await mkdir(join(root, "specs"));
   const result = JSON.parse(python(KINDS, root, join(line, "vitr.toml")));
-  assert.deepEqual(result.required_fields, {});
+  assert.deepEqual(Object.keys(result.required_fields), ["design_documents"]);
+  assert.equal(result.no_design, false, "a proposal naming no governing design is not sealed");
   assert.equal(result.kindless, "invalid", "a finding without a kind is not a valid answer");
   assert.deepEqual(result.design_conflict, ["APPROVED", [["design_conflict", "high"]], true]);
   assert.deepEqual(result.requirement_gap, ["APPROVED", [["requirement_gap", "high"]], true]);
-  assert.deepEqual(result.defect, ["APPROVED", [["defect", "medium"]], []], "a medium defect seals and verifies without extra fields");
+  assert.deepEqual(result.defect, ["APPROVED", [["defect", "medium"]], []], "a medium defect with its governing design seals and verifies");
 });
 
 // The pinned Vitr's check, run for real against this one checkout, read only: its candidate copy,
