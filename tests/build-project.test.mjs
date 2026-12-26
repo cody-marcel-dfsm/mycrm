@@ -125,9 +125,30 @@ async function files(directory) {
 
 // When the line is Vitr's candidate copy, the nested check's tests reach the installed Vitr through
 // the project's one checkout (tests/helpers/vitr-fixture.mjs), which the masked home hides: show its
-// tools read-only at their own path, as the installation itself is shown.
+// tools and locked dependencies read-only at their original paths. Node resolves
+// imports above the tracked-file candidate in that same checkout.
 const checkoutTools = (line) => path.resolve(checkout) === path.resolve(line) ? []
-  : [[path.join(checkout, "tools"), path.join(checkout, "tools")]];
+  : ["tools", "node_modules"].map(name => {
+    const directory = path.join(checkout, name);
+    return [directory, directory];
+  });
+
+test("only a nested candidate needs the checkout tools and installed dependencies", () => {
+  assert.deepEqual(checkoutTools(checkout), []);
+  const candidate = path.join(checkout, ".vitr", "runs", "candidate-synthetic", "files");
+  const tools = path.join(checkout, "tools"), modules = path.join(checkout, "node_modules");
+  assert.deepEqual(checkoutTools(candidate), [[tools, tools], [modules, modules]]);
+});
+
+// This probe also runs in the nested gate. The host masks home, including the
+// parent checkout on hosted runners. Resolve exactly the imports the client uses.
+test("nested build validation can load both installed schema packages", async () => {
+  const {default: Ajv} = await import("ajv/dist/2020.js");
+  const {default: addFormats} = await import("ajv-formats");
+  const validate = addFormats(new Ajv()).compile({type: "string", format: "date"});
+  assert.equal(validate("2026-12-25"), true);
+  assert.equal(validate("invalid"), false);
+});
 
 const testNames = new Set((await readdir(new URL("tests/", root)))
   .filter(name => /^[\w-]{1,80}\.test\.mjs$/u.test(name)).map(name => "tests/" + name));

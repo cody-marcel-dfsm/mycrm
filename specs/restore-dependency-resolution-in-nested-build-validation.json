@@ -1,0 +1,83 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Nested candidate arrangements expose the canonical checkout's tools and installed node_modules read-only alongside the existing Vitr installation, preserving the remaining sandbox boundaries.",
+      "id": "A1"
+    },
+    {
+      "criterion": "The checkout case adds no redundant parent bindings, and the candidate case verifies the exact binding set.",
+      "id": "A2"
+    },
+    {
+      "criterion": "A real nested probe resolves both ajv and ajv-formats from the candidate even when the latest specification selects only the build arrangement test.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Existing passing, unknown-base, model-context, denied-state and failing-test checks retain their behavior and bounded diagnostics.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Standard patch version tooling advances all release manifests to 0.0.83 while preserving prior commits and the existing 0.0.82 release ref.",
+      "id": "A5"
+    }
+  ],
+  "base": "d3525bb69f0194170f6e6de9835038179d522359",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "fields": {
+    "design_documents": "Vault/docs/architecture.md#Ownership; Vault/docs/design/release-validation-diagnostics.md#Failure reporting"
+  },
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/architecture.md#Ownership",
+    "Vault/docs/design/release-validation-diagnostics.md#Failure reporting",
+    "Vault/docs/CONSTITUTION.md#Governance",
+    "Vault/decisions/0001-independent-native-plugin.md#Decision"
+  ],
+  "scope": [
+    "tests/build-project.test.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/**"
+  ],
+  "seal": "71a67a0a4a8a63d6e1818c4fa4fa64e5f37180927bf800607d6618d98b9e3ab7",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-26T05:24:39Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Verify exact bindings and real isolated dependency resolution alongside existing arrangement and gate behavior.",
+      "target": "tests/build-project.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify release version consistency and preservation of existing release refs through the established tooling.",
+      "target": "tests/vitr-release.test.mjs"
+    }
+  ],
+  "title": "Restore dependency resolution in nested build validation",
+  "verdict": "APPROVED"
+}
