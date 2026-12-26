@@ -280,14 +280,52 @@ def build_evidence(path: Path, candidate: str) -> dict:
 
 # Safety checks -------------------------------------------------------------
 
+_COUNT = r"(?:[0-9]{1,6}|\?)"
+_TARGET = r"tests/[A-Za-z0-9_-]{1,80}\.test\.mjs"
+_GATE = re.compile(
+    rf"CRM_GATE exit={_COUNT} (?:launch|missing|passed|malformed|"
+    rf"target=(?P<target>{_TARGET}|unknown) tests={_COUNT} failed={_COUNT})(?!\w)"
+)
+
+
+def check_diagnostic(root: Path, output: str) -> str:
+    """Keep test identities visible in short build reports. Never copy free-form messages here."""
+    markers, locations, traces, fallback = {}, {}, {}, {}
+    for match in _GATE.finditer(output):
+        target = match.group("target")
+        if target in (None, "unknown"):
+            fallback[match.group()] = None
+        elif (root / target).is_file():
+            markers[match.group()] = None
+
+    # Node's spec and TAP reporters both identify the failing test separately
+    # from stack frames. An unrelated earlier trace must never displace it.
+    for line in output.splitlines():
+        hit = re.search(rf"({_TARGET}):([0-9]{{1,7}}):([0-9]{{1,6}})\b", line)
+        if hit and (root / hit[1]).is_file():
+            primary = line.lstrip().startswith(("test at ", "location:", "✖ ", "not ok "))
+            (locations if primary else traces)[hit.group()] = None
+    codes = dict.fromkeys(re.findall(
+        r"\b(?:ERR_ASSERTION|ERR_TEST_FAILURE|ERR_TEST_TIMEOUT|ERR_MODULE_NOT_FOUND|"
+        r"ECONNRESET|ECONNREFUSED|EADDRINUSE|EADDRNOTAVAIL|ENOENT|EROFS|EPERM|EACCES|"
+        r"ETIMEDOUT|SIGKILL|SIGTERM|AssertionError|SyntaxError|TypeError|RangeError)\b", output))
+    parts = [*markers, *list(codes)[:4], *(locations or traces), *fallback]
+    return " ".join(parts)[:380] or "target=unknown"
+
+
 def safety_checks(root: Path) -> list[str]:
     """The product suite (privacy, boundary, contracts, client parity and node tests), the
     release build and the release package check, before anything is pushed."""
     ran = []
     for script in SAFETY_CHECKS:
-        done = npm(root, script)
+        try:
+            done = npm(root, script)
+        except OSError:
+            raise ReleaseError(f"npm run {script} failed; nothing was pushed: launch failed") from None
         if done.returncode != 0:
-            raise ReleaseError(f"npm run {script} failed; nothing was pushed:\n{(done.stdout + done.stderr)[-2000:]}")
+            output = done.stdout + done.stderr
+            detail = check_diagnostic(root, output)
+            raise ReleaseError(f"npm run {script} failed; nothing was pushed: exit={done.returncode} {detail}\n{output[-2000:]}")
         ran.append(script)
     return ran
 

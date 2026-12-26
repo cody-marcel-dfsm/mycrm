@@ -1,0 +1,150 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Release check failures identify the npm script, exit status and bounded failing target and count metadata before the existing output tail.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Nested arrangement failures expose bounded structured outcomes before scratch output is removed, including failures with unavailable or malformed records.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Successful checks retain existing behavior and diagnostic summaries exclude raw nested output and sensitive values.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Release and nested recovery target regressions cover noisy output and successful and failed runs.",
+      "id": "A4"
+    }
+  ],
+  "base": "9c84076305c926bef02eec816f03154c792b6b15",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Bounded release check diagnostic metadata"
+  ],
+  "fields": {
+    "design_documents": "Vault/docs/architecture.md#Ownership; Vault/docs/validation-command-publication-checkpoints.md#Required-validation-and-prepared-Git-publication"
+  },
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The design defines the observable diagnostic contract and the proposal cites it."
+      ],
+      "affected_paths": [
+        "Vault/docs/design/release-validation-diagnostics.md"
+      ],
+      "id": "F001",
+      "kind": "requirement_gap",
+      "origin": "initial",
+      "reproduction": "Vault/docs/architecture.md#Ownership assigns release ownership. Vault/docs/validation-command-publication-checkpoints.md#Required-validation-and-prepared-Git-publication describes validation evidence custody. Neither defines bounded nested failure reporting.",
+      "required_behavior": "Document the diagnostic ownership, bounded metadata, propagation and failure handling in Vault/docs/design/release-validation-diagnostics.md, and cite its governing section in the revised proposal.",
+      "risk": "high",
+      "state": "open",
+      "summary": "The governing release ownership and validation evidence designs leave the bounded diagnostic contract across nested execution unspecified."
+    },
+    {
+      "acceptance_checks": [
+        "Exercise nonzero exits, missing records, malformed records and launch errors.",
+        "Verify summaries remain bounded and exclude raw nested output on every path."
+      ],
+      "affected_paths": [
+        "tools/release.py",
+        "tests/build-project.test.mjs",
+        "Vault/docs/design/release-validation-diagnostics.md"
+      ],
+      "id": "F002",
+      "kind": "requirement_gap",
+      "origin": "initial",
+      "reproduction": "tests/build-project.test.mjs captures outputs and deletes scratch in finally. Passing, unknown, model, denied and failing assertions can report output tails. tools/release.py receives combined npm output. The Vitr node runner records target, exit, counts and raw output separately.",
+      "required_behavior": "Specify in the diagnostic design how bounded validated target and count metadata reaches failed assertions and release diagnostics across each nested result path before cleanup. Define fallback metadata for missing or malformed records and process launch errors. State what remains in the existing tail.",
+      "risk": "high",
+      "state": "open",
+      "summary": "The proposal leaves the nested diagnostic transfer and missing-record behavior unspecified."
+    },
+    {
+      "acceptance_checks": [
+        "Diagnostics identify the failed check and its owner-facing evidence.",
+        "The specification introduces no additional release refusal or gate."
+      ],
+      "affected_paths": [
+        "Vault/docs/CONSTITUTION.md",
+        "AGENTS.md",
+        "tools/release.py"
+      ],
+      "id": "F003",
+      "kind": "design_conflict",
+      "origin": "initial",
+      "reproduction": "The recommendation explicitly demands technical failure block publication. tools/vitr-reviewer.md#Corrals-not-blockers supersedes older release-stop wording in Vault/docs/CONSTITUTION.md#Governance and AGENTS.md#Review-and-release-process.",
+      "required_behavior": "Update governing wording to record and report failures to their owner for forward repair. Preserve existing security behavior and avoid introducing publication stops as a diagnostic requirement.",
+      "risk": "high",
+      "state": "open",
+      "summary": "The instruction to keep technical failure blocking publication conflicts with the stated forward-repair direction for build findings."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md#Governance",
+    "Vault/docs/architecture.md#Ownership",
+    "Vault/docs/validation-command-publication-checkpoints.md#Required-validation-and-prepared-Git-publication"
+  ],
+  "scope": [
+    "tools/release.py",
+    "tests/vitr-release.test.mjs",
+    "tests/build-project.test.mjs"
+  ],
+  "seal": "9339203570c425f64d51aa0ab4bc82da14e67e0555a0bc3dff87cc9e948d1448",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-26T04:59:07Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise release diagnostics with synthetic npm outcomes.",
+      "target": "tests/vitr-release.test.mjs"
+    },
+    {
+      "covers": [
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Exercise structured nested outcome reporting and cleanup.",
+      "target": "tests/build-project.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify release tooling behavior in the recovery target matrix.",
+      "target": "tests/release-tooling.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Verify Vitr integration in the recovery target matrix.",
+      "target": "tests/vitr-integration.test.mjs"
+    }
+  ],
+  "title": "Bounded release validation diagnostics",
+  "verdict": "APPROVED"
+}

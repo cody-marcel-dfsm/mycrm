@@ -129,6 +129,46 @@ async function files(directory) {
 const checkoutTools = (line) => path.resolve(checkout) === path.resolve(line) ? []
   : [[path.join(checkout, "tools"), path.join(checkout, "tools")]];
 
+const testNames = new Set((await readdir(new URL("tests/", root)))
+  .filter(name => /^[\w-]{1,80}\.test\.mjs$/u.test(name)).map(name => "tests/" + name));
+
+// Only public repository test names and bounded counts survive the scratch cleanup.
+function checkSummary(code, outputs) {
+  const count = n => Number.isInteger(n) && n >= 0 && n <= 999999 ? n : "?";
+  const prefix = "CRM_GATE exit=" + count(code);
+  if (code === null) return prefix + " launch";
+  let state = "missing";
+  for (const [name, text] of Object.entries(outputs[".vitr"] ?? {})) {
+    if (!name.startsWith("tests/") || !name.endsWith(".json")) continue;
+    let record;
+    try { record = JSON.parse(text); } catch { state = "malformed"; continue; }
+    if (!Array.isArray(record?.tests) || !record.tests.length) { state = "malformed"; continue; }
+    for (const run of record.tests) {
+      if (run?.outcome === "passed") continue;
+      const target = testNames.has(run?.target) ? run.target : "unknown";
+      return prefix + " target=" + target + " tests=" + count(run?.counts?.tests) + " failed=" + count(run?.counts?.fail);
+    }
+    if (state === "missing") state = "passed";
+  }
+  return prefix + " " + state;
+}
+
+function gateJson(text, summary) {
+  try { return JSON.parse(text); } catch { throw new Error(summary + " invalid JSON"); }
+}
+
+test("arrangement diagnostics bound nested results without exposing raw test output", () => {
+  const summary = tests => checkSummary(1, {".vitr": {"tests/a.json": JSON.stringify({tests})}});
+  assert.equal(summary([{outcome: "passed"}]), "CRM_GATE exit=1 passed");
+  assert.equal(summary([{target: "tests/release-tooling.test.mjs", outcome: "failed", counts: {tests: 6, fail: 2}, output: "hidden"}]),
+    "CRM_GATE exit=1 target=tests/release-tooling.test.mjs tests=6 failed=2");
+  assert.equal(summary([{target: "hidden", counts: {tests: "hidden", fail: -1}}]), "CRM_GATE exit=1 target=unknown tests=? failed=?");
+  assert.throws(() => gateJson("hidden", "CRM_GATE exit=2 missing"), {message: "CRM_GATE exit=2 missing invalid JSON"});
+  assert.equal(checkSummary(null, {}), "CRM_GATE exit=? launch");
+  assert.equal(checkSummary(2, {}), "CRM_GATE exit=2 missing");
+  assert.equal(checkSummary(2, {".vitr": {"tests/b.json": "hidden"}}), "CRM_GATE exit=2 malformed");
+});
+
 // Runs argv in the arrangement with only `writable` mounted writable; returns its outputs.
 async function arranged(line, writable, argv, {venv = null, extra = [], git = realGit, env = {}} = {}) {
   // Scratch output folders hold Vitr state, candidate copies and their links: they live in this
@@ -174,7 +214,10 @@ async function arranged(line, writable, argv, {venv = null, extra = [], git = re
     ];
     const result = await exec(BWRAP, sandbox, {maxBuffer: 64 * 1024 * 1024}).catch((error) => error);
     const outputs = Object.fromEntries(await Promise.all(Object.entries(own).map(async ([name, folder]) => [name, await files(folder)])));
-    return {code: typeof result.code === "number" ? result.code : 0, stdout: result.stdout ?? "", output: `${result.stdout ?? ""}${result.stderr ?? ""}`, outputs};
+    const code = result instanceof Error ? (Number.isInteger(result.code) ? result.code : null) : 0;
+    const summary = checkSummary(code, outputs);
+    if (code === null) throw new Error(summary);
+    return {code, summary, stdout: result.stdout ?? "", output: `${result.stdout ?? ""}${result.stderr ?? ""}`, outputs};
   } finally {
     await rm(scratch, {recursive: true, force: true});
   }
@@ -198,8 +241,8 @@ test("output mounts land on folders the checkout does not have yet, and authored
   for (const name of OUTPUTS) assert.equal(await present(path.join(line, name)), false, `${name} starts absent`);
   await assert.rejects(ensureOutput(line, "src", git), /tracked source/);
   const probe = "echo built > dist/probe && echo recorded > .vitr/probe && if echo changed > README.md; then exit 9; fi";
-  const {code, output, outputs} = await arranged(line, OUTPUTS, ["/bin/sh", "-c", probe], {git});
-  assert.equal(code, 0, output);
+  const {code, summary, outputs} = await arranged(line, OUTPUTS, ["/bin/sh", "-c", probe], {git});
+  assert.equal(code, 0, summary);
   assert.deepEqual(outputs, {".vitr": {probe: "recorded\n"}, dist: {probe: "built\n"}});
   assert.equal(await readFile(path.join(line, "README.md"), "utf8"), "authored\n");
   for (const name of OUTPUTS) assert.deepEqual(await readdir(path.join(line, name)), [], `${name} kept nothing in the checkout`);
@@ -227,24 +270,24 @@ test("release:check runs Vitr's deterministic gate with authored source read-onl
   const release = [path.join(line, "tools/vitr"), "check", "--base", head, "--context", "build"];
 
   const passing = await arranged(line, OUTPUTS, release, {venv, extra});
-  assert.equal(passing.code, 0, passing.output.slice(-4000));
-  const result = JSON.parse(passing.stdout);
+  assert.equal(passing.code, 0, "passing " + passing.summary);
+  const result = gateJson(passing.stdout, passing.summary);
   assert.equal(result.step, "check");
   assert.equal(result.class, "deterministic");
   assert.equal(result.verdict, "APPROVED");
   assert.equal(result.commit, head);
   assert.deepEqual(result.problems, []);
   assert.deepEqual(result.specs, [], "the empty range at HEAD runs no specification");
-  assert.doesNotMatch(passing.output, /EROFS|EACCES/);
+  assert.ok(!/EROFS|EACCES/.test(passing.output), passing.summary + " permission error");
   assert.equal((await exec("git", ["rev-parse", "HEAD"], {cwd: line})).stdout.trim(), head);
   assert.equal((await exec("git", ["--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"], {cwd: line})).stdout, status, "authored content unchanged");
 
   // An unknown range base fails rather than checking nothing.
   const unknown = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "check", "--base", "0".repeat(40), "--context", "build"], {venv, extra});
-  assert.notEqual(unknown.code, 0, unknown.output.slice(-2000));
+  assert.notEqual(unknown.code, 0, "unknown " + unknown.summary);
   // The build context refuses Vitr's model steps.
   const model = await arranged(line, OUTPUTS, [path.join(line, "tools/vitr"), "review", "--context", "build", "specs/none.json"], {venv, extra});
-  assert.equal(model.code, 4, model.output.slice(-2000));
+  assert.equal(model.code, 4, "model " + model.summary);
 });
 
 test("the gate runs and records a nonempty specification range's tests and fails closed without writable state", {timeout: 600_000}, async () => {
@@ -267,8 +310,8 @@ test("the gate runs and records a nonempty specification range's tests and fails
   const gate = [path.join(line, "tools/vitr"), "check", "--base", base, "--context", "build"];
 
   const passing = await arranged(line, [".vitr"], gate, {venv, extra});
-  assert.equal(passing.code, 0, passing.output.slice(-4000));
-  const result = JSON.parse(passing.stdout);
+  assert.equal(passing.code, 0, "passing " + passing.summary);
+  const result = gateJson(passing.stdout, passing.summary);
   assert.equal(result.class, "deterministic");
   assert.equal(result.verdict, "APPROVED");
   assert.equal(result.commit, head);
@@ -280,18 +323,18 @@ test("the gate runs and records a nonempty specification range's tests and fails
   const recorded = Object.entries(passing.outputs[".vitr"]).filter(([name]) => name.startsWith("tests/") && name.endsWith(".json"));
   assert.equal(recorded.length, changed.length, "the gate recorded each specification's test run");
   for (const [name, text] of recorded) {
-    const record = JSON.parse(text);
+    const record = gateJson(text, passing.summary);
     assert.equal(record.verdict, "APPROVED", name);
     assert.ok(record.tests.length > 0 && record.tests.every((run) => run.counts.tests > 0), `${name}: the specification's tests actually ran`);
   }
 
   // With Vitr's state folder read-only the gate cannot record its tests, and fails.
   const denied = await arranged(line, [], gate, {extra});
-  assert.notEqual(denied.code, 0, denied.output.slice(-2000));
+  assert.notEqual(denied.code, 0, "denied " + denied.summary);
   // A failing specification test fails the gate: every node process the tests start exits first.
   const failing = await arranged(line, [".vitr"], gate, {venv, extra, env: {NODE_OPTIONS: "--import=data:text/javascript,process.exit(9)"}});
-  assert.notEqual(failing.code, 0, failing.output.slice(-2000));
-  assert.equal(JSON.parse(failing.stdout).verdict, "REJECTED");
+  assert.notEqual(failing.code, 0, "failing " + failing.summary);
+  assert.equal(gateJson(failing.stdout, failing.summary).verdict, "REJECTED");
   assert.equal(await git("rev-parse", "HEAD"), head);
   assert.equal(await git("--no-optional-locks", "status", "--porcelain=v1", "--untracked-files=all"), status, "the one checkout is unchanged");
 });

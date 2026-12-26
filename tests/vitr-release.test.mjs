@@ -170,6 +170,38 @@ const ciServer = (t, commit, runs, jobs = () => testJob(commit)) => statusServer
   return runs(url);
 });
 
+test("release check identifies the failed target before a long process tail", () => {
+  const probe = `
+from tools import release
+from pathlib import Path
+from subprocess import CompletedProcess
+import sys
+def run(root, script):
+    if script == "test":
+        return CompletedProcess([], 7, sys.stdin.read(), "")
+    raise AssertionError("unexpected subsequent check")
+release.npm = run
+try:
+    release.safety_checks(Path.cwd())
+except release.ReleaseError as error:
+    print(str(error)[:450])
+`;
+  const run = message => execFileSync("python3", ["-B", "-c", probe], {
+    cwd: line, encoding: "utf8", input: message + "\n" + "x".repeat(5000)
+  });
+  const summary = "CRM_GATE exit=1 target=tests/release-tooling.test.mjs tests=6 failed=2";
+  const result = run("CRM_GATE exit=0 passed\nnot ok 3 - nested gate\n" + summary + " hidden");
+  assert.ok(result.includes("exit=7") && result.includes(summary), result);
+  assert.doesNotMatch(result, /hidden/);
+  assert.doesNotMatch(run("CRM_GATE exit=1 target=tests/hidden.test.mjs tests=6 failed=1"), /hidden/);
+  const report = run(["at tests/discovery-execution.test.mjs:12:9", "test at tests/build-project.test.mjs:4:9",
+    "✖ hidden", "code: 'ERR_ASSERTION'", "test at tests/vitr-release.test.mjs:37:1", "code: 'hidden'"].join("\n"));
+  assert.match(report, /tests\/build-project.test.mjs:4:9/);
+  assert.match(report, /tests\/vitr-release.test.mjs:37:1/);
+  assert.match(report, /ERR_ASSERTION/);
+  assert.doesNotMatch(report, /hidden|discovery-execution/);
+});
+
 test("prepare checks versions, the receipt and the product checks, then pushes the exact release branch", { timeout: 120_000 }, async t => {
   const r = await releaseRepository(t);
   const { spec, commit } = await r.candidate();
