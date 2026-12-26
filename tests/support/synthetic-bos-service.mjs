@@ -165,3 +165,32 @@ export async function startSyntheticBosService(options = {}) {
   };
   return {discoveryUrl, discovery, http, bos, calls, documents: structuredClone(documents), close: () => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))};
 }
+
+export function pagedSearchFixture(bounds = {limit: 25, page_size: 5, page_limit: 5}) {
+  const docs = createSyntheticDocuments();
+  const operation = docs.describe.operations[0];
+  operation.limits.pagination_supported = true;
+  const properties = Object.fromEntries(Object.entries(bounds).map(([key, maximum]) =>
+    [key, {type: "integer", minimum: 1, maximum, default: maximum}]));
+  operation.input_schema.properties.paging = {type: "object", additionalProperties: false,
+    properties: {...properties, locator: {type: "string", minLength: 1, maxLength: 1024}}};
+  const integer = {type: "integer"};
+  const fields = {number: integer, limit: integer, page_size: integer, page_limit: integer, result_count: integer,
+    returned_count: integer, expires_at: {type: "string", format: "date-time"}, more_matches: {type: "boolean"},
+    next_locator: {anyOf: [{type: "string", minLength: 1, maxLength: 1024}, {type: "null"}]}};
+  operation.output_schema.$defs = {SearchPage: {type: "object", additionalProperties: false, properties: fields, required: Object.keys(fields)}};
+  operation.output_schema.properties.page = {$ref: "#/$defs/SearchPage"};
+  const expires_at = new Date(Date.now() + 60000).toISOString();
+  const page = (number = 1, total = 6, overrides = {}) => {
+    const response = structuredClone(docs.examples.search.response);
+    const options = {...bounds, ...overrides};
+    const result_count = Math.min(options.limit, options.page_size * options.page_limit, total);
+    const start = (number - 1) * options.page_size;
+    const returned_count = Math.min(options.page_size, result_count - start);
+    response.source_results[0].records = Array.from({length: returned_count}, (_, i) => ({public_selector: "record-" + (i + start)}));
+    response.page = {...options, number, result_count, returned_count, more_matches: total > result_count, expires_at,
+      next_locator: start + returned_count < result_count ? "opaque-" + number : null};
+    return response;
+  };
+  return {docs, operation, page, expires_at};
+}

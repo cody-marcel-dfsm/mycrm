@@ -1,3 +1,5 @@
+import {validateJsonValueAgainstSchema} from "../bos/contracts.mjs";
+import {BosContractError, verifiedPublicFailure} from "../bos/client.mjs";
 import {buildCreateRequest, buildDeleteRequest, buildSearchRequest, buildUpdateRequest} from "./operations.mjs";
 import {validateCreateResult, validateFederatedResult, validateOrderedMutationResult} from "./results.mjs";
 
@@ -19,6 +21,32 @@ function canonical(value) {
   return value;
 }
 
+function restartSearch(error) {
+  const message = "This page is unavailable. Start a fresh search to continue.";
+  const failure = verifiedPublicFailure(error);
+  return new BosContractError(message, {
+    code: failure?.publicError.code, status: failure?.status, operation: failure?.operation ?? "search",
+    publicError: failure?.publicError ?? null, instruction: {message}
+  });
+}
+
+async function captureSearchScope(bos) {
+  try {
+    const verify = await bos.captureExecutionScope?.();
+    if (typeof verify !== "function") throw restartSearch();
+    return async () => {
+      try { return await verify() === true; }
+      catch { throw restartSearch(); }
+    };
+  } catch { throw restartSearch(); }
+}
+
+function searchContract(description, discovery) {
+  // Bind the application and Describe contact. BOSL resource URIs can contain
+  // context handles and belong exclusively to the host's scope verifier.
+  return JSON.stringify(canonical({description, application: discovery?.application, describe: discovery?.describe}));
+}
+
 export class CrmCacheMaintenanceError extends Error {
   constructor({operation, result, pendingConfirmations, reason}) {
     super("The mutation result is preserved; retry only the pending cache maintenance.");
@@ -36,6 +64,8 @@ export class ProviderNeutralCrmClient {
   #pendingHandoffs = new Map();
   #maintenanceTail = Promise.resolve();
   #scopeVerifier = null;
+  #continuation = null;
+  #searchGeneration = 0;
 
   constructor({bos, onMutationComplete = async () => {}}) {
     for (const method of ["describe", "execute", "getDescription", "invokeStateAction"]) requireMethod(bos, method);
@@ -45,9 +75,72 @@ export class ProviderNeutralCrmClient {
   }
 
   async search(input) {
+    input = structuredClone(input);
+    const continuing = Object.hasOwn(input?.paging ?? {}, "locator");
+    const previous = continuing ? this.#continuation : null;
+    const generation = ++this.#searchGeneration;
+    this.#continuation = null;
     await this.retryCacheMaintenance();
-    const description = await this.#describe(OPERATIONS.search);
-    return validateFederatedResult(body(await this.bos.execute(OPERATIONS.search, buildSearchRequest(input)), OPERATIONS.search), description);
+    try {
+      if (continuing && (!previous || previous.page.next_locator !== input.paging.locator ||
+          !(Date.parse(previous.page.expires_at) > Date.now()))) throw restartSearch();
+      const scoped = typeof this.bos.captureExecutionScope === "function";
+      const verifyScope = previous?.verifyScope ?? (scoped ? await captureSearchScope(this.bos) : null);
+      const requireScope = async () => {
+        if (verifyScope && !await verifyScope()) {
+          throw restartSearch();
+        }
+      };
+      await requireScope();
+      const description = await this.#describe(OPERATIONS.search, {guard: requireScope});
+      await requireScope();
+      const request = buildSearchRequest(input, description);
+      if (request.paging && !scoped) {
+        if (continuing) throw restartSearch();
+        const {paging, ...legacy} = request;
+        let optional = true;
+        try { validateJsonValueAgainstSchema(legacy, description.input_schema); } catch { optional = false; }
+        if (Object.keys(paging).length) {
+          const alternative = optional ? "Search without paging." : "Search with default bounds.";
+          throw new BosContractError("Explicit paging requires BOS scope verification. " + alternative, {operation: "search"});
+        }
+        if (optional) delete request.paging;
+      }
+      if (!request.paging) {
+        const response = await this.bos.execute(OPERATIONS.search, request);
+        return validateFederatedResult(body(response, OPERATIONS.search), this.bos.getDescription(OPERATIONS.search));
+      }
+      const {paging, ...criteria} = request;
+      const key = JSON.stringify(canonical(criteria));
+      if (previous && key !== previous.key) throw restartSearch();
+      const contract = previous?.contract ?? searchContract(description, this.bos.discovery);
+      const beforeDispatch = async current => {
+        await requireScope();
+        if (generation !== this.#searchGeneration || contract !== searchContract(current, this.bos.discovery) ||
+            (previous && !(Date.parse(previous.page.expires_at) > Date.now()))) throw restartSearch();
+      };
+      await beforeDispatch(description);
+      const response = await this.bos.execute(OPERATIONS.search, request, {beforeDispatch, guard: requireScope});
+      const current = this.bos.getDescription(OPERATIONS.search);
+      await beforeDispatch(current);
+      const result = validateFederatedResult(body(response, OPERATIONS.search), current, {paging, previous: previous?.page});
+      if (result.page.next_locator !== null) {
+        if (!scoped) {
+          // Required first-page requests remain readable even on an adapter without scoped continuation.
+          result.page.next_locator = null;
+          result.continuation_unavailable = true;
+          return result;
+        }
+        const seen = previous?.seen ?? new Set();
+        if (seen.has(result.page.next_locator) || !(Date.parse(result.page.expires_at) > Date.now())) throw restartSearch();
+        seen.add(result.page.next_locator);
+        this.#continuation = {key, contract, verifyScope, seen, page: structuredClone(result.page)};
+      }
+      return result;
+    } catch (error) {
+      if (continuing) throw restartSearch(error);
+      throw error;
+    }
   }
 
   async create(input) {
@@ -84,8 +177,8 @@ export class ProviderNeutralCrmClient {
     return this.#observeOrderedMutation(OPERATIONS.delete, action, targets);
   }
 
-  async #describe(operation) {
-    await this.bos.describe([operation]);
+  async #describe(operation, options) {
+    await this.bos.describe([operation], options);
     return this.bos.getDescription(operation);
   }
 

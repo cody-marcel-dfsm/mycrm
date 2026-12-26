@@ -1,0 +1,193 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Enable pagination only for a current described search operation advertising pagination support and compatible input and output schemas. Preserve legacy text/source requests and responses.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Request the first page with the advertised paging shape, supporting server defaults and explicitly advertised bounds. Retrieve subsequent pages with unchanged original criteria and only the returned opaque locator in paging.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Validate all advertised page metadata, counts, bounds and continuation consistency against current schemas and operation limits. Preserve source provenance, freshness, errors and partial results.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Bind continuation to the original criteria and authenticated execution scope. Handle scope changes, expiry, eviction, rejected locators and changed discovery without replaying an invalid continuation, including during authentication recovery.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Present whether further matches exist and offer a usable continuation or refinement. Require an explicit fresh search after an unusable continuation. BOS retains ownership of cache, expiry, refresh and authority.",
+      "id": "A5"
+    },
+    {
+      "criterion": "Canonical skill instructions, references, README and consumption design consistently describe capability-aware paging and existing legacy behavior. Version metadata and generated client packages agree.",
+      "id": "A6"
+    }
+  ],
+  "base": "e4130481eb7668e1f66484ebfead7e42b2dbd3f2",
+  "change_class": "feature",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Search request with optional advertised paging",
+    "Discovered search page metadata",
+    "Opaque continuation locator",
+    "Search continuation context",
+    "Federated search presentation"
+  ],
+  "fields": {
+    "design_documents": "Vault/docs/design/lead-director-service-contract-consumption.md#Search consumption"
+  },
+  "findings": [
+    {
+      "acceptance_checks": [
+        "Exercise server defaults and each advertised explicit bound, including out-of-range values.",
+        "Verify per-source and aggregate counts according to the published contract across multiple sources.",
+        "Exercise empty, terminal, continuing and partial-failure pages, including contradictory counts, missing locators and inconsistent more_matches.",
+        "Verify unsupported or incomplete paging schemas preserve safe legacy behavior."
+      ],
+      "affected_paths": [
+        "Vault/docs/design/lead-director-service-contract-consumption.md",
+        "src/crm/operations.mjs",
+        "src/crm/results.mjs",
+        "src/crm/presentation.mjs"
+      ],
+      "id": "F001",
+      "kind": "requirement_gap",
+      "origin": "initial",
+      "reproduction": "For the first request, the proposal allows limit, page_size and page_limit without specifying how their advertised bounds interact. For subsequent responses, result_count, returned_count, more_matches and next_locator are named without defining their relationships across sources, empty pages and terminal pages. The existing search design specifies only the legacy five-per-source behavior.",
+      "required_behavior": "Update Vault/docs/design/lead-director-service-contract-consumption.md#Search consumption to state the paging contract from current authoritative Describe metadata, including count scope, bounds, terminal and continuation consistency, and behavior for incomplete or incompatible advertised schemas. Preserve legacy behavior when paging is unavailable.",
+      "risk": "high",
+      "state": "open",
+      "summary": "The proposal lists paging fields without defining their count and limit semantics or the consistency rules for continuation. Independent implementations could silently omit matches or advertise a nonexistent next page."
+    },
+    {
+      "acceptance_checks": [
+        "Change text, explicit source or authenticated scope between pages and verify the previous locator is not replayed.",
+        "Exercise expiry before continuation, expiry during authentication recovery, eviction and server rejection.",
+        "Change the advertised paging schema or execution contact during recovery and verify continuation is reassessed before any retry.",
+        "Verify a valid same-scope continuation retains the original criteria and follows the advertised contract once.",
+        "Verify unusable continuation presents fresh-search guidance and performs no automatic restart or blind replay."
+      ],
+      "affected_paths": [
+        "src/crm/client.mjs",
+        "src/crm/operations.mjs",
+        "src/bos/client.mjs",
+        "src/crm/presentation.mjs",
+        "tests/search-pagination.test.mjs",
+        "tests/provider-neutral-client.test.mjs"
+      ],
+      "id": "F002",
+      "kind": "requirement_gap",
+      "origin": "initial",
+      "reproduction": "The current CRM search path describes and executes without retaining a scope verifier across pages. The BOS client's authentication recovery refreshes discovery, re-Describes and retries the captured request. A locator can expire while recovery is pending, or the selected context or advertised paging contract can change between pages or during recovery. The current scope check around recovery alone does not establish that a locator belongs to the original page request.",
+      "required_behavior": "State in Vault/docs/design/lead-director-service-contract-consumption.md#Search consumption how continuation retains original criteria and BOS-verifiable scope evidence, how scope is verified before each continuation and after recovery, and how expiry, eviction, rejected locators and changed contracts produce explicit fresh-search guidance. Delegate scope and expiry authority to BOS and avoid persisting credentials or authority selectors.",
+      "risk": "high",
+      "state": "open",
+      "summary": "Continuation scope verification must cover the entire request lifecycle, including the automatic authentication retry. The proposal requires changed-scope protection but leaves its ownership and timing unspecified."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md#Principle III: MCP discovery and deterministic HTTPS execution",
+    "Vault/docs/CONSTITUTION.md#Principle VI: Stable, discoverable evolution",
+    "Vault/docs/CONSTITUTION.md#Principle VII: Server authority and data boundary",
+    "Vault/docs/architecture.md#Federated search and explicit explain planning",
+    "Vault/docs/design/lead-director-service-contract-consumption.md#Search consumption",
+    "Vault/decisions/0001-independent-native-plugin.md"
+  ],
+  "scope": [
+    "src/crm/operations.mjs",
+    "src/crm/client.mjs",
+    "src/crm/results.mjs",
+    "src/crm/presentation.mjs",
+    "src/bos/client.mjs",
+    "src/bos/contracts.mjs",
+    "Vault/docs/design/lead-director-service-contract-consumption.md",
+    "README.md",
+    "plugins/my-crm/skills/my-crm/SKILL.md",
+    "plugins/my-crm/skills/my-crm/references/**",
+    "plugins/my-crm/skills/my-crm-record-operations/SKILL.md",
+    "plugins/my-crm/skills/my-crm-record-operations/references/**",
+    "plugins/my-crm/skills/my-crm-federation-operations/SKILL.md",
+    "plugins/my-crm/skills/my-crm-federation-operations/references/**",
+    "package.json",
+    "package-lock.json",
+    "plugins/my-crm/.bos-product.json",
+    "plugins/my-crm/.claude-plugin/plugin.json",
+    "plugins/my-crm/.codex-plugin/plugin.json",
+    "clients/**",
+    "tests/search-pagination.test.mjs",
+    "tests/intent-results.test.mjs",
+    "tests/provider-neutral-client.test.mjs",
+    "tests/presentation.test.mjs",
+    "tests/client-packages.test.mjs",
+    "tests/support/synthetic-bos-service.mjs"
+  ],
+  "seal": "a973b4ead8adeb3accf9a8dbb21803fdfd56db0e885d5edcb86674ad97edceaa",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-26T17:26:43Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise six synthetic matches across five and one, alternate advertised bounds, legacy discovery, malformed metadata, rejected and expired locators, changed scope and recovery.",
+      "target": "tests/search-pagination.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A3"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify result validation preserves source evidence and rejects inconsistent or excessive page results.",
+      "target": "tests/intent-results.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A4"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify discovered HTTPS execution, original criteria retention, scope verification and safe continuation failure handling.",
+      "target": "tests/provider-neutral-client.test.mjs"
+    },
+    {
+      "covers": [
+        "A3",
+        "A5"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Verify continuation and final-page presentation, freshness, partial source failures and fresh-search guidance.",
+      "target": "tests/presentation.test.mjs"
+    },
+    {
+      "covers": [
+        "A6"
+      ],
+      "id": "T5",
+      "layer": "unit",
+      "purpose": "Verify generated clients contain consistent capability-aware skill instructions and matching release metadata.",
+      "target": "tests/client-packages.test.mjs"
+    }
+  ],
+  "title": "Consume advertised Lead Director search pagination",
+  "verdict": "APPROVED"
+}

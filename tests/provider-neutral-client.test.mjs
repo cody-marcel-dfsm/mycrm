@@ -262,3 +262,11 @@ test("callback-owned error types cannot replace the confirmed mutation result", 
     && error.operation === "update" && error.reason === "callback_failed"
     && JSON.stringify(error.result) === JSON.stringify(examples.update.response));
 });
+
+test("legacy clients reject a supplied locator without a scoped previous page", async () => {
+  const bos = fixtureBos();
+  const client = new ProviderNeutralCrmClient({bos});
+  await client.search(examples.search.request);
+  await assert.rejects(client.search({...examples.search.request, paging: {locator: "unbound"}}), /fresh search/);
+  assert.deepEqual(bos.calls.filter(([kind]) => kind === "execute"), [["execute", "search", examples.search.request]]);
+});

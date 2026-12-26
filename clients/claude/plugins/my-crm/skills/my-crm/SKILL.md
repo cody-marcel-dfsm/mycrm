@@ -133,6 +133,7 @@ Discover any cache capability from the configured BOS discovery URL and use only
 
 ## Safety
 
+- Follow [record search paging](../my-crm-record-operations/SKILL.md) when Describe advertises it. Offer the next page for a live `page.next_locator`, suggest refinement for `page.more_matches`, and require an explicit fresh search after expiry, rejection or a changed context.
 - Preserve general searches as one provider-neutral request; BOS owns source selection and federation.
 - Copy a complete structured source reference only when the user explicitly narrows the request.
 - Keep updates and deletes to one conceptual customer and one to five explicit source targets.

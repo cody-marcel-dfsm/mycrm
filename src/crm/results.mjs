@@ -1,4 +1,5 @@
-import {assertNoPrivateKeysPreservingCanonicalErrors, validateDateTime, validatePublicError, validateSourceReference} from "../bos/contracts.mjs";
+import {pagingBounds, searchPaging} from "./operations.mjs";
+import {assertNoPrivateKeysPreservingCanonicalErrors, validateDateTime, validateJsonValueAgainstSchema, validatePublicError, validateSourceReference} from "../bos/contracts.mjs";
 import {validateOperationStateAction} from "../bos/action-client.mjs";
 
 function object(value, label) {
@@ -32,19 +33,52 @@ function rejectTerminalContinuation(result, label) {
   if (result.action !== undefined && result.action !== null) throw new TypeError(`${label} cannot expose a state action after completion`);
 }
 
-export function validateFederatedResult(value, description) {
+function validatePage(result, description, paging, previous) {
+  const schema = searchPaging(description);
+  if (!schema || !result.page) throw new TypeError("Search page requires current paging support and metadata");
+  validateJsonValueAgainstSchema(result, description.output_schema, "paged search result");
+  const page = result.page;
+  const fields = [...pagingBounds, "number", "result_count", "returned_count", "next_locator", "expires_at", "more_matches"];
+  if (Object.keys(page).some(key => !fields.includes(key))) throw new TypeError("Unexpected search page field");
+  for (const key of pagingBounds) {
+    const {minimum, maximum, default: fallback} = schema.properties[key];
+    if (page[key] !== (previous?.[key] ?? paging[key] ?? fallback) || page[key] < minimum || page[key] > maximum) {
+      throw new TypeError("Search page bounds differ from the request");
+    }
+  }
+  validateDateTime(page.expires_at, "page expiry");
+  const {number, result_count: count, returned_count: returned, next_locator: next} = page;
+  const capacity = Math.min(page.limit, page.page_size * page.page_limit);
+  const offset = (number - 1) * page.page_size;
+  const rows = result.source_results.reduce((total, source) => total + source.records.length, 0);
+  if (![count, returned, number].every(Number.isSafeInteger) || count < 0 || count > capacity ||
+      number !== (previous?.number ?? 0) + 1 || number > page.page_limit || (number > 1 && offset >= count) ||
+      returned !== rows || returned !== Math.min(page.page_size, count - offset) ||
+      (page.more_matches && count !== capacity)) throw new TypeError("Inconsistent search page counts");
+  if (previous && (previous.result_count !== count || previous.expires_at !== page.expires_at ||
+      previous.more_matches !== page.more_matches || previous.next_locator !== paging.locator ||
+      previous.next_locator === next)) throw new TypeError("Inconsistent search continuation");
+  if (offset + returned < count) {
+    nonEmpty(next, "next locator");
+    validateJsonValueAgainstSchema({locator: next}, schema, "next locator");
+  } else if (next !== null) throw new TypeError("Terminal search page contains a locator");
+}
+
+export function validateFederatedResult(value, description, {paging, previous} = {}) {
   const result = object(value, "federated result");
-  for (const key of Object.keys(result)) if (!["complete", "contract_version", "correlation_id", "observed_at", "source_results"].includes(key)) throw new TypeError(`federated result contains unsupported field ${key}`);
+  for (const key of Object.keys(result)) if (!["complete", "contract_version", "correlation_id", "observed_at", "source_results", ...(paging ? ["page"] : [])].includes(key)) throw new TypeError(`federated result contains unsupported field ${key}`);
   if (result.complete !== true || !Array.isArray(result.source_results)) throw new TypeError("federated result must be complete with source_results");
   nonEmpty(result.contract_version, "federated result contract_version");
   nonEmpty(result.correlation_id, "federated result correlation_id");
   try { validateDateTime(result.observed_at, "federated result observed_at"); } catch { throw new TypeError("federated result contract, correlation, and freshness evidence are required"); }
-  const maximum = description?.limits?.max_results_per_source;
+  const maximum = paging ? undefined : description?.limits?.max_results_per_source;
   for (const [index, sourceResult] of result.source_results.entries()) {
     for (const key of Object.keys(sourceResult)) if (!["error", "observed_at", "readback", "receipt", "records", "source", "status"].includes(key)) throw new TypeError(`source_results[${index}] contains unsupported field ${key}`);
     validateSourceReference(sourceResult.source, `source_results[${index}].source`);
     if (typeof sourceResult.status !== "string" || sourceResult.status === "") throw new TypeError(`source_results[${index}].status is required`);
     if (!Array.isArray(sourceResult.records)) throw new TypeError(`source_results[${index}].records must be an array`);
+    if (paging && (sourceResult.status === "succeeded" ? sourceResult.error != null :
+        sourceResult.records.length !== 0 || sourceResult.error == null)) throw new TypeError("Inconsistent search source evidence");
     if (Number.isInteger(maximum) && sourceResult.records.length > maximum) throw new TypeError(`source_results[${index}] exceeds the advertised result limit`);
     for (const [recordIndex, record] of sourceResult.records.entries()) {
       object(record, `source_results[${index}].records[${recordIndex}]`);
@@ -60,6 +94,7 @@ export function validateFederatedResult(value, description) {
       }
     }
   }
+  if (paging) validatePage(result, description, paging, previous);
   assertNoPrivateKeysPreservingCanonicalErrors(result, "federated result");
   return structuredClone(result);
 }

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {interpretCrmIntent, selectDiscoveredOperation} from "../src/crm/intent.mjs";
 import {validateCreateResult, validateFederatedResult, validateOrderedMutationResult} from "../src/crm/results.mjs";
-import {createSyntheticDocuments} from "./support/synthetic-bos-service.mjs";
+import {createSyntheticDocuments, pagedSearchFixture} from "./support/synthetic-bos-service.mjs";
 
 const synthetic = () => createSyntheticDocuments();
 
@@ -173,4 +173,32 @@ test("mutation result validators consume canonical in-progress state actions and
   assert.throws(() => validateCreateResult({...inProgressCreate, retry_after_seconds: 0}, createDescription), /positive integer/);
   assert.throws(() => validateCreateResult({...examples.create.response, action: stateAction}, createDescription), /after completion/);
   assert.throws(() => validateOrderedMutationResult({...inProgressUpdate, complete: true}, examples.update.request.targets, updateDescription), /after completion|in-progress/);
+});
+
+test("page counts span successful sources and preserve partial errors and freshness", () => {
+  const {operation, page} = pagedSearchFixture();
+  const validate = value => validateFederatedResult(value, operation, {paging: {}});
+  assert.deepEqual(validate(page(1, 0)), page(1, 0));
+  const result = page();
+  const [first] = result.source_results;
+  const other = {...first, source: {...first.source, plugin: "secondary"}, records: first.records.splice(3)};
+  const failure = {...first, source: {...first.source, plugin: "offline"}, status: "failed", records: [],
+    error: {code: "SOURCE_UNAVAILABLE", message: "Try later.", correlation_id: "corr-partial", retryable: true, details: []}};
+  result.source_results.push(other, failure);
+  assert.deepEqual(validate(result), result);
+  for (const overrides of [{returned_count: 4}, {result_count: 4}, {result_count: 26}, {more_matches: true},
+    {number: 2}, {page_size: 4}, {limit: 30}, {next_locator: null}, {next_locator: " "}, {expires_at: "invalid"}]) {
+    assert.throws(() => validate({...result, page: {...result.page, ...overrides}}));
+  }
+  assert.throws(() => validate({...result, page: undefined}));
+  assert.throws(() => validate({...result, page: {...result.page, result_count: 5}}), /Terminal/);
+  failure.records.push(first.records.pop());
+  assert.throws(() => validate(result), /source evidence/);
+  other.records.push(failure.records.pop(), first.records[0]);
+  assert.throws(() => validate(result), /page counts/);
+  for (const changed of [{expires_at: "2040-01-01T00:00:00Z"}, {result_count: 7}, {number: 1}]) {
+    const next = page(2);
+    Object.assign(next.page, changed);
+    assert.throws(() => validateFederatedResult(next, operation, {paging: {locator: result.page.next_locator}, previous: result.page}));
+  }
 });

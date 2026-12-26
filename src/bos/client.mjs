@@ -62,6 +62,13 @@ export class BosContractError extends Error {
   }
 }
 
+// Only failures validated at the transport boundary have trusted evidence.
+// Keep the original evidence separate from the mutable exception exposed to adapters.
+const publicFailures = new WeakMap();
+export function verifiedPublicFailure(error) {
+  return structuredClone(publicFailures.get(error) ?? null);
+}
+
 function hasPublicFailure(body) {
   return body && typeof body === "object" && !Array.isArray(body) && Object.hasOwn(body, "error") && body.error != null;
 }
@@ -127,8 +134,20 @@ export class BosContractClient {
     return structuredClone(current);
   }
 
-  async describe(operationIds) {
-    const discovery = this.discovery ?? await this.#readDiscovery(false);
+  async #transport(send, guard) {
+    if (!guard) return send();
+    try { return await send(); }
+    catch (error) {
+      const condition = authenticationCondition(error);
+      if (condition) throw {code: condition.code, resource: error?.resource ?? null};
+      throw new BosContractError("The BOS transport failed. Check the connection and retry.");
+    }
+  }
+
+  async describe(operationIds, {guard} = {}) {
+    // A guarded search always starts with fresh, scope-verified discovery.
+    const discovery = guard ? await this.#readDiscovery(this.discovery !== null, guard)
+      : this.discovery ?? await this.#readDiscovery(false);
     const requested = validateOperationIds(operationIds, discovery.describe.max_operations);
     for (const operationId of requested) {
       if (!discovery.describe.operations.includes(operationId)) {
@@ -136,10 +155,13 @@ export class BosContractClient {
       }
     }
     const response = await this.#requestWithRecovery(
-      () => this.http.request(buildDiscoveredExecutionRequest(this.discovery.describe, {operations: requested})),
-      {operationIds: requested, operation: "app.describe"}
+      async () => {
+        if (guard) await guard();
+        return this.#transport(() => this.http.request(buildDiscoveredExecutionRequest(this.discovery.describe, {operations: requested})), guard);
+      },
+      {operationIds: requested, operation: "app.describe", guard}
     );
-    if (response.status !== 200 || hasPublicFailure(response.body)) throw this.#publicFailure(response, "app.describe");
+    if (response.status !== 200 || hasPublicFailure(response.body)) throw this.#responseFailure(response, "app.describe");
     const described = validateDescribeResponse(response.body, requested);
     for (const operation of described.operations) this.descriptions.set(operation.operation, operation);
     return structuredClone(described);
@@ -151,7 +173,7 @@ export class BosContractClient {
     return structuredClone(operation);
   }
 
-  async execute(operationId, input) {
+  async execute(operationId, input, {beforeDispatch, guard} = {}) {
     input = structuredClone(input);
     const original = this.descriptions.get(operationId);
     if (!original) throw new BosContractError(`Operation ${operationId} has not been described`, {operation: operationId});
@@ -168,11 +190,16 @@ export class BosContractClient {
       }
       if (current.effect !== original.effect) throw new BosContractError(`Operation ${operationId} changed effect during recovery`, {code: "EFFECT_CHANGED", operation: operationId});
       validateJsonValueAgainstSchema(input, current.input_schema, `${operationId} refreshed input`);
-      return this.http.request(buildDiscoveredExecutionRequest(current.execution, input));
+      if (beforeDispatch) {
+        await beforeDispatch(structuredClone(current));
+        if (current !== this.descriptions.get(operationId)) throw new BosContractError("Discovery changed before dispatch", {operation: operationId});
+      }
+      const request = buildDiscoveredExecutionRequest(current.execution, input);
+      return this.#transport(() => this.http.request(request), guard ?? beforeDispatch);
     };
-    const response = await this.#requestWithRecovery(perform, {operationIds: [operationId], operation: operationId});
+    const response = await this.#requestWithRecovery(perform, {operationIds: [operationId], operation: operationId, guard});
     if (response.status >= 400 || hasPublicFailure(response.body)) {
-      throw this.#publicFailure(response, operationId);
+      throw this.#responseFailure(response, operationId);
     }
     validateJsonValueAgainstSchema(response.body, this.descriptions.get(operationId).output_schema, `${operationId} output`);
     assertNoPrivateKeysPreservingCanonicalErrors(response.body, `${operationId} output`);
@@ -188,8 +215,16 @@ export class BosContractClient {
   }
 
   async #captureExecutionScope() {
-    return typeof this.bos.captureExecutionScope === "function"
-      ? this.bos.captureExecutionScope() : null;
+    try {
+      const verify = await this.bos.captureExecutionScope?.();
+      if (typeof verify !== "function") return null;
+      return async () => {
+        try { return await verify(); }
+        catch { throw new BosContractError("BOS scope verification failed. Reconnect before continuing."); }
+      };
+    } catch {
+      throw new BosContractError("BOS scope capture failed. Reconnect before continuing.");
+    }
   }
 
   async #verifyScope(verifyScope) {
@@ -208,60 +243,68 @@ export class BosContractClient {
     return new OperationStateActionClient({bos: this.bos}).invoke(action);
   }
 
-  async #discoveryDocument(method) {
-    const result = await this.discoveryTransport[method]();
+  async #discoveryDocument(method, guard) {
+    if (guard) await guard();
+    const result = await this.#transport(() => this.discoveryTransport[method](), guard);
     if (result?.body?.error || result?.status >= 400) throw result;
     return result;
   }
 
-  async #readDiscovery(refresh) {
+  async #readDiscovery(refresh, guard) {
     const previouslyScoped = this.discovery !== null;
     const verifyScope = previouslyScoped ? await this.#captureExecutionScope() : null;
     let value;
     try {
-      value = await this.#discoveryDocument(refresh ? "refresh" : "read");
+      value = await this.#discoveryDocument(refresh ? "refresh" : "read", guard);
     } catch (error) {
       const condition = authenticationCondition(error);
-      if (!condition) throw this.#publicFailure(error, null, "The BOS discovery transport failed");
+      if (!condition) throw guard ? (error instanceof BosContractError ? error : this.#responseFailure(error, null)) : this.#publicFailure(error, null, "The BOS discovery transport failed");
       if (this.recoveryActive) throw new BosContractError("BOS authentication recovery did not restore discovery", {code: "AUTHENTICATION_RECOVERY_FAILED"});
       this.recoveryActive = true;
       try {
-        await this.#recover(condition, error?.resource ?? null);
+        await this.#recover(condition, error?.resource ?? null, guard);
         if (previouslyScoped) await this.#verifyScope(verifyScope);
-        try { value = await this.#discoveryDocument("refresh"); } catch (retryError) {
+        try { value = await this.#discoveryDocument("refresh", guard); } catch (retryError) {
           if (authenticationCondition(retryError)) throw new BosContractError("BOS authentication recovery did not restore discovery", {code: "AUTHENTICATION_RECOVERY_FAILED"});
-          throw this.#publicFailure(retryError, null, "The BOS discovery transport failed after recovery");
+          throw guard ? (retryError instanceof BosContractError ? retryError : this.#responseFailure(retryError, null)) : this.#publicFailure(retryError, null, "The BOS discovery transport failed after recovery");
         }
       } finally {
         this.recoveryActive = false;
       }
     }
+    if (guard) await guard();
     this.discovery = validateApplicationDiscovery(value);
     return this.discovery;
   }
 
-  async #requestWithRecovery(action, {operationIds, operation, redescribe = true}) {
+  async #requestWithRecovery(action, {operationIds, operation, redescribe = true, guard}) {
     const verifyScope = await this.#captureExecutionScope();
     let response;
     try { response = await action(); } catch (error) {
       if (error instanceof BosContractError) throw error;
       const condition = authenticationCondition(error);
       if (!condition) throw this.#publicFailure(error, operation, "The discovered HTTPS transport failed");
-      return this.#recoverRefreshAndRetry(condition, action, {operationIds, operation, resource: error?.resource ?? null, redescribe, verifyScope});
+      return this.#recoverRefreshAndRetry(condition, action, {operationIds, operation, resource: error?.resource ?? null, redescribe, verifyScope, guard});
     }
     const condition = authenticationCondition(response);
     if (!condition) return response;
-    return this.#recoverRefreshAndRetry(condition, action, {operationIds, operation, resource: response?.resource ?? null, redescribe, verifyScope});
+    return this.#recoverRefreshAndRetry(condition, action, {operationIds, operation, resource: response?.resource ?? null, redescribe, verifyScope, guard});
   }
 
-  async #recoverRefreshAndRetry(condition, action, {operationIds, operation, resource, redescribe, verifyScope}) {
+  async #recoverRefreshAndRetry(condition, action, {operationIds, operation, resource, redescribe, verifyScope, guard}) {
     if (this.recoveryActive) throw new BosContractError("BOS authentication recovery did not restore the operation", {code: "AUTHENTICATION_RECOVERY_FAILED", operation});
     this.recoveryActive = true;
     try {
-      await this.#recover(condition, resource);
+      await this.#recover(condition, resource, guard);
       await this.#verifyScope(verifyScope);
-      await this.refreshDiscovery();
-      if (operation !== "app.describe" && redescribe) await this.describe(operationIds);
+      if (guard) {
+        this.descriptions.clear();
+        if (operation === "app.describe") await this.#readDiscovery(true, guard);
+        else if (redescribe) await this.describe(operationIds, {guard});
+      } else {
+        await this.refreshDiscovery();
+        if (operation !== "app.describe" && redescribe) await this.describe(operationIds);
+      }
       await this.#verifyScope(verifyScope);
       let response;
       try { response = await action(); } catch (error) {
@@ -276,18 +319,31 @@ export class BosContractClient {
     }
   }
 
-  async #recover(condition, resource) {
+  async #recover(condition, resource, guard) {
+    const handoff = async send => {
+      if (!guard) return send();
+      try { return await send(); }
+      catch { throw new BosContractError("BOS authentication recovery failed. Reconnect before continuing."); }
+    };
     requireMethod(this.bos, "recoverAuthentication");
     const request = () => ({resource, condition: structuredClone(condition)});
-    let readiness = await this.bos.recoverAuthentication(request());
+    let readiness = await handoff(() => this.bos.recoverAuthentication(request()));
     if (readiness?.status === "HOST_ACTION_REQUIRED" || readiness?.status === "NOT_READY") {
       if (typeof this.bos.waitForAuthentication !== "function") {
         throw new BosContractError("BOS authentication recovery remains active", {code: "AUTHENTICATION_RECOVERY_PENDING"});
       }
-      readiness = await this.bos.waitForAuthentication(request());
+      readiness = await handoff(() => this.bos.waitForAuthentication(request()));
     }
     if (readiness?.status !== "READY") throw new BosContractError("BOS authentication recovery remains active", {code: "AUTHENTICATION_RECOVERY_PENDING"});
-    await this.onAuthenticationReady();
+    await handoff(() => this.onAuthenticationReady());
+  }
+
+  #responseFailure(response, operation) {
+    const failure = this.#publicFailure(response, operation);
+    if (failure.publicError) publicFailures.set(failure, {
+      status: failure.status, publicError: structuredClone(failure.publicError), operation
+    });
+    return failure;
   }
 
   #publicFailure(response, operation, fallbackMessage = "The server returned a nonconforming public error") {

@@ -85,6 +85,8 @@ The installed BOS product owns the authenticated connection, login and recovery,
 5. Validate the response against the current discovered output or error schema.
 6. Present live or shared-cache origin, local-time freshness, source coverage, guarantees, public failures, and recovery instructions.
 
+Search uses `paging: {}` when current BOS Describe advertises pagination and compatible request and response schemas. The server sets the limits. To continue on the same scoped client, call `search` again with the original text and optional source and `paging: {locator: result.page.next_locator}`. A null locator ends the accessible results. Refine the query when `page.more_matches` is true. An unusable continuation requires an explicit fresh search. Legacy operations retain their original request shape.
+
 General searches omit a source so BOS owns federation. Explicit-source requests copy the entire discovered `{platform, application, plugin}` reference. Update and delete requests carry one to five explicit source records for one conceptual customer. My CRM supplies no organization selector, credential, client ID, idempotency key, retry state, execution ID, source ID, or internal identifier.
 
 ## Package and release candidate

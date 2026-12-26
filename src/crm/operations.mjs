@@ -1,4 +1,4 @@
-import {assertNoPrivateKeys, validateSourceReference} from "../bos/contracts.mjs";
+import {assertNoPrivateKeys, validateJsonValueAgainstSchema, validateSourceReference} from "../bos/contracts.mjs";
 
 function clone(value) { return structuredClone(value); }
 function object(value, label) {
@@ -47,11 +47,80 @@ function targets(values, {withChanges}) {
   return result;
 }
 
-export function buildSearchRequest(input = {}) {
-  exactKeys(input, input.source === undefined ? ["text"] : ["text", "source"], "search request");
-  const {text: query, source} = input;
+export const pagingBounds = ["limit", "page_size", "page_limit"];
+
+function schemaProperty(root, property) {
+  if (!property?.$ref) return property;
+  const name = /^#\/\$defs\/([^/]+)$/.exec(property.$ref)?.[1];
+  return name && Object.hasOwn(root.$defs ?? {}, name) ? root.$defs[name] : null;
+}
+
+export function searchPaging(description) {
+  if (description?.operation !== "search" || description.status !== "described" ||
+      description.effect !== "read" || description.limits?.pagination_supported !== true) return null;
+  const {input_schema: input, output_schema: output} = description;
+  const paging = schemaProperty(input, input?.properties?.paging);
+  const page = schemaProperty(output, output?.properties?.page);
+  if (paging?.type !== "object" || paging.properties?.locator?.type !== "string" ||
+      page?.type !== "object" || !Array.isArray(page.required)) return null;
+  for (const key of pagingBounds) {
+    const bound = paging.properties[key];
+    if (bound?.type !== "integer" || ![bound.minimum, bound.maximum, bound.default].every(Number.isSafeInteger) ||
+        bound.minimum < 1 || bound.minimum > bound.default || bound.default > bound.maximum) return null;
+  }
+  const fields = page.properties ?? {};
+  const integers = [...pagingBounds, "number", "returned_count", "result_count"];
+  const locator = fields.next_locator;
+  const types = (locator?.anyOf ?? locator?.oneOf)?.map(item => item.type) ?? locator?.type;
+  if (![...integers, "next_locator", "expires_at", "more_matches"].every(key => page.required.includes(key)) ||
+      !integers.every(key => fields[key]?.type === "integer") ||
+      fields.expires_at?.type !== "string" || fields.expires_at.format !== "date-time" ||
+      fields.more_matches?.type !== "boolean" || !Array.isArray(types) ||
+      !types.includes("string") || !types.includes("null")) return null;
+  const incoming = paging.properties.locator;
+  const variants = locator.anyOf ?? locator.oneOf ?? [locator];
+  if (types.length !== 2) return null;
+  const outgoing = variants.find(item => item.type === "string") ?? locator;
+  const candidates = outgoing.enum ?? (outgoing.const !== undefined ? [outgoing.const] : null);
+  if (candidates) {
+    for (const value of candidates) {
+      if (value === null) continue;
+      try {
+        text(value, "advertised locator");
+        validateJsonValueAgainstSchema(value, outgoing);
+        validateJsonValueAgainstSchema({locator: value}, paging);
+      } catch { return null; }
+    }
+  } else {
+    // Enable only the published string constraint forms we can prove round-trip.
+    if (Object.keys(incoming).some(key => !["type", "title", "description", "minLength", "maxLength", "format", "pattern"].includes(key)) ||
+        (outgoing.minLength ?? 0) < Math.max(1, incoming.minLength ?? 0) ||
+        (outgoing.maxLength ?? Infinity) > (incoming.maxLength ?? Infinity) ||
+        (incoming.pattern && incoming.pattern !== outgoing.pattern) ||
+        (incoming.format && incoming.format !== outgoing.format)) return null;
+  }
+  try { validateJsonValueAgainstSchema({}, paging, "default paging"); } catch { return null; }
+  return paging;
+}
+
+export function buildSearchRequest(input = {}, description) {
+  const {text: query, source, paging} = input;
+  exactKeys(input, ["text", ...(source === undefined ? [] : ["source"]), ...(paging === undefined ? [] : ["paging"])], "search request");
   const request = {text: text(query, "search text")};
   if (source !== undefined) request.source = validateSourceReference(source);
+  const schema = searchPaging(description);
+  if (!schema) {
+    if (paging !== undefined) throw new TypeError("Search paging is unavailable");
+    return request;
+  }
+  const options = paging === undefined ? {} : object(paging, "paging");
+  if (Object.hasOwn(options, "locator")) {
+    exactKeys(options, ["locator"], "continuation");
+    text(options.locator, "locator");
+  } else if (Object.keys(options).some(key => !pagingBounds.includes(key))) {
+    throw new TypeError("Unsupported search paging option");
+  }
+  request.paging = validateJsonValueAgainstSchema(options, schema, "paging");
   return request;
 }
 export function buildCreateRequest(input = {}) {

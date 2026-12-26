@@ -62,3 +62,18 @@ test("safe guidance remains actionable and private text never reaches a CRM fail
     }
   }
 });
+
+test("paging guidance separates accessible pages, refinement, final results and expired locators", () => {
+  const error = {code: "SOURCE_UNAVAILABLE", message: "Try later.", correlation_id: "corr-partial", retryable: true, details: []};
+  const source_results = [{status: "failed", records: [], error}];
+  const show = page => presentResult({complete: true, observed_at: "2030-01-02T03:04:05Z", source_results, page}, {origin: "live"});
+  const page = {next_locator: "opaque", expires_at: "2099-01-01T00:00:00Z", more_matches: true};
+  const view = show(page);
+  assert.deepEqual(view.page, page);
+  assert.deepEqual(view.source_results, source_results);
+  assert.match(view.search_guidance.join(" "), /next page.*Refine/);
+  assert.deepEqual(show({...page, more_matches: false, next_locator: null}).search_guidance, []);
+  const expired = show({...page, expires_at: "2000-01-01T00:00:00Z"});
+  assert.match(expired.search_guidance[0], /fresh search/);
+  assert.equal(expired.page.next_locator, null);
+});

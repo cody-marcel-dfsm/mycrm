@@ -31,6 +31,11 @@ test("all supported client packages discover complete skills and preserve BOS-on
     for (const id of skills) {
       const text = await readFile(path.join(root, `skills/${id}/SKILL.md`), "utf8");
       assert.match(text, new RegExp(`^---\\nname: ${id}\\n`));
+      if (["my-crm", "my-crm-record-operations", "my-crm-federation-operations"].includes(id)) {
+        assert.match(text, /next_locator/);
+        assert.match(text, /more_matches/);
+        assert.match(text, /fresh search/);
+      }
       assert.ok(text.split("---")[2].trim().length > 100);
     }
     const files = await walkFiles(root);
