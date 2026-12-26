@@ -1,0 +1,73 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Returned and thrown failure cases each start an independent synthetic BOS service and register cleanup immediately after startup.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Both cases retain all existing public failure, correlation, private message, detail key and instruction assertions, including discovery, Describe and execution validation.",
+      "id": "A2"
+    },
+    {
+      "criterion": "The focused Node 22 --no-opt reproduction passes without discovery transport failures, and normal discovery and presentation tests pass.",
+      "id": "A3"
+    },
+    {
+      "criterion": "The change leaves production behavior, public contracts, authentication, network policy, timeouts and version metadata unchanged.",
+      "id": "A4"
+    }
+  ],
+  "base": "e613db782c8a5964273fb37412cc48ae1818369c",
+  "change_class": "bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [],
+  "fields": {
+    "design_documents": "Vault/docs/design/lead-director-service-contract-consumption.md#Create, update, and delete consumption"
+  },
+  "findings": [],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md#Principle III: MCP discovery and deterministic HTTPS execution",
+    "Vault/docs/CONSTITUTION.md#Principle VIII: Customer-identity isolation",
+    "Vault/docs/design/lead-director-service-contract-consumption.md#Create, update, and delete consumption"
+  ],
+  "scope": [
+    "tests/discovery-execution.test.mjs"
+  ],
+  "seal": "acaed83dd012cd5b359256e53db79c4c2cdc887b34f1d6949eabae3e4226ff67",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-26T05:14:37Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise both complete privacy matrices and synthetic discovery, Describe and execution paths. Reproduce the failure under Node 22 with --no-opt and verify the corrected fixture lifecycle.",
+      "target": "tests/discovery-execution.test.mjs"
+    },
+    {
+      "covers": [
+        "A2",
+        "A4"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Verify public failure presentation and sanitized guidance remain unchanged.",
+      "target": "tests/presentation.test.mjs"
+    }
+  ],
+  "title": "Isolate synthetic services in returned and thrown failure tests",
+  "verdict": "APPROVED"
+}

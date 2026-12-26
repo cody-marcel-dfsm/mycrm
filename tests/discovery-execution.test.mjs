@@ -766,10 +766,11 @@ test("unsafe operation contacts fail before operation transport", async () => {
 });
 
 test("returned and thrown failures preserve safe fields and suppress private messages, detail keys and instructions", async context => {
-  const service = await startSyntheticBosService();
-  context.after(service.close);
   const safe = publicError("SOURCE_TEMPORARILY_UNAVAILABLE");
   for (const thrown of [false, true]) {
+    // Schema validation can outlast keep-alive. Give each case its own HTTP origin.
+    const service = await startSyntheticBosService();
+    context.after(service.close);
     let body;
     const client = contractClient({
       discovery: service.discovery,
