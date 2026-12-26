@@ -1,0 +1,50 @@
+export function publicFailureTextFixtures() {
+  return [
+    `bos_ctx_${"a".repeat(64)}`, `bos_ctx_v2_${"a".repeat(64)}`,
+    'Bearer "synthetic-secret"', "Bearer 'synthetic-secret'", "Bearer synthetic-secret", `Basic ${Buffer.from("synthetic:secret").toString("base64")}`,
+    "Authorization: Bearer synthetic-secret", "access_token: synthetic-secret",
+    JSON.stringify({refresh_token: "synthetic-secret"}), "password=synthetic-secret",
+    ["-----BEGIN PRIVATE KEY-----", "synthetic", "-----END PRIVATE KEY-----"].join("\n"),
+    "Select a field from your available list. SELECT id FROM synthetic_table",
+    "Please SELECT a field FROM your records", "DROP DATABASE synthetic", "TRUNCATE TABLE synthetic_records",
+    "SELECT field FROM options", "SELECT item value FROM fields", "SELECT a field FROM your records", "select a field from your records", "SELECT fields FROM forms",
+    "Bearer is exact abcdefghijklmnop rejected", "Bearer was part of abcdefghijklmnop rejected",
+    "SELECT name -- comment", "SELECT name /* comment */", "SELECT USER", "SELECT version", "SELECT NULL", "SELECT 1", "Database said SELECT CURRENT_DATE", "select 'synthetic'", "SELECT now()", "SELECT @@version",
+    "Bearer is eyJzeW50aGV0aWM.c3ludGhldGlj.c2lnbmF0dXJl", "Bearer was synthetic-secret", "Bearer was abcdefghijklmnop", "Bearer is abcdefghijkl rejected",
+    "SELECT public_column FROM synthetic_table", "INSERT INTO synthetic_table VALUES (1)",
+    "SELECT name AS display_name FROM synthetic_records",
+    "SELECT name FROM synthetic_a, synthetic_b",
+    "SELECT a synthetic FROM an synthetic",
+    'SQLSTATE[42P01]: Undefined table: 7 ERROR: relation "synthetic_records" does not exist',
+    "DELETE FROM synthetic_records AS s WHERE s.id = 1",
+    "CREATE TABLE synthetic_copy AS SELECT 1",
+    "SELECT synthetic_column + 1 FROM synthetic_table",
+    "SELECT s.* FROM synthetic_table s",
+    "SELECT synthetic_column synthetic_alias FROM synthetic_table",
+    "SELECT public_column, 1 FROM synthetic_table",
+    'SELECT "s"."name" FROM "synthetic_table" AS "s"',
+    "SELECT name FROM synthetic_table /* synthetic query */",
+    "SELECT name FROM synthetic_table -- synthetic query",
+    "SELECT CASE WHEN synthetic_column > 0 THEN 1 ELSE 0 END FROM synthetic_table",
+    "Stack trace:\n at synthetic.Handler.run(Handler.java:42)",
+    "Stack trace\n at synthetic.Handler.run(Native Method)",
+    "Stack trace\n at synthetic.Handler.run(Unknown Source)",
+    "INSERT INTO synthetic_records DEFAULT VALUES",
+    "DELETE FROM synthetic_records RETURNING name",
+    "Bearer abcdefghijklmnop rejected", "Bearer is required. Bearer synthetic-secret",
+    "UPDATE synthetic_table SET public_column = 1", "DELETE FROM synthetic_table",
+    "Error: private\n at handler (/private/server.js:4:9)", "Traceback (most recent call last): synthetic"
+  ];
+}
+
+export const publicGuidance = [
+  "Select a field from your workspace", "Select a field from the form", "Select fields from available options",
+  "Select fields from the form.", "Select a field from available options.", "Select the contact field from this form.",
+  "Select a field from the form.", "Select a field from the customer profile.", "Select the desired field from the available fields.", "Select a field from your list.",
+  "Please select another field from the drop-down menu.", "Select one of the fields from this list to continue.",
+  "Select a field from your available list.", "Select a field from the available list.", "Update your selection and set a valid timezone.",
+  "Select a field from the list.", "Select an option from the list.", "Select a language from the menu.",
+  "Select a field from the displayed list.", "Update your selection; set a valid timezone.",
+  "Bearer credentials have expired.", "Bearer authorization has expired.", "Basic authentication is required.",
+  "Bearer authentication is required", "Stack trace reporting is disabled.", "Traceback guidance is available."
+];

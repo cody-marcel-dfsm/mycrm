@@ -1,3 +1,4 @@
+import {publicFailureTextFixtures, publicGuidance} from "./support/public-failure-cases.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
@@ -761,5 +762,109 @@ test("unsafe operation contacts fail before operation transport", async () => {
     });
     await assert.rejects(client.describe(["search"]), /safe origin-relative \/bos\/ URI/);
     assert.equal(operationCalls, 0, uri);
+  }
+});
+
+test("returned and thrown failures preserve safe fields and suppress private messages, detail keys and instructions", async context => {
+  const service = await startSyntheticBosService();
+  context.after(service.close);
+  const safe = publicError("SOURCE_TEMPORARILY_UNAVAILABLE");
+  for (const thrown of [false, true]) {
+    let body;
+    const client = contractClient({
+      discovery: service.discovery,
+      bos: {...service.bos, invokeDiscoveredOperation: async () => {
+        const response = {status: 503, body};
+        if (thrown) throw response;
+        return response;
+      }}
+    });
+    await client.describe(["search"]);
+    const execute = () => client.execute("search", {text: "Synthetic Person"});
+    for (const message of publicGuidance) {
+      body = {error: {...safe, message, details: [{reason: message}]}};
+      await assert.rejects(execute(), isExactPublicFailure(body.error));
+    }
+    const {correlation_id, ...uncorrelated} = safe;
+    for (const error of [uncorrelated, {...safe, correlation_id: null}]) {
+      body = {error, instruction: {message: "Try again."}};
+      await assert.rejects(execute(), failure => {
+        assert.deepEqual(failure.instruction, body.instruction);
+        return isExactPublicFailure(error)(failure);
+      });
+    }
+    for (const correlation_id of ["", 0, "two words", undefined]) {
+      body = {error: {...safe, correlation_id}};
+      await assert.rejects(execute(), failure => failure.publicError === null);
+    }
+    for (const text of publicFailureTextFixtures()) {
+      for (const error of [
+        {...safe, message: text}, {...safe, details: [{reason: [{nested: text}]}]},
+        {...safe, details: [{reason: [{[text]: "synthetic"}]}]}, {...safe, [text]: "unsupported"}
+      ]) {
+        body = {error};
+        await assert.rejects(execute(), failure => {
+          assert.ok(failure instanceof BosContractError);
+          assert.equal(failure.publicError, null);
+          assert.ok(!Object.hasOwn(failure, "code"));
+          assert.ok(!failure.message.includes(text));
+          return true;
+        });
+      }
+      for (const instruction of [{message: text}, {review: {nested: [text]}}, {review: {[text]: "synthetic"}}]) {
+        body = {error: safe, instruction};
+        await assert.rejects(execute(), failure => {
+          assert.equal(failure.instruction, null);
+          return isExactPublicFailure(safe)(failure);
+        });
+      }
+    }
+  }
+});
+
+test("discovery, Describe and post-recovery failures preserve only safe validated instructions", async context => {
+  const service = await startSyntheticBosService();
+  context.after(service.close);
+  const safe = publicError("invalid_request");
+  const action = {verb: "state", method: "GET", href: "/bos/synthetic/state", payload_schema: null};
+  for (const stage of ["discovery", "describe", "describe200", "describeRetry200", "retry"]) {
+    for (const thrown of [false, true]) {
+      for (const [error, instruction, expected] of [
+        [safe, {action}, {action}],
+        [safe, {review: {access_token: "hidden"}}, null],
+        [safe, {review: {private_key: "hidden"}}, null],
+        [safe, {review: {nested: [{cookie: "hidden"}]}}, null],
+        [safe, {action: {...action, method: "POST"}}, null],
+        [safe, {action: {...action, href: `/bos/synthetic?context_handle=%62os_ctx_v2_${"a".repeat(64)}`}}, null],
+        [safe, {message: "Bearer synthetic-secret"}, null],
+        [{...safe, message: "Bearer synthetic-secret"}, {action}, null]
+      ]) {
+        const fail = async () => {
+          const response = {status: stage.endsWith("200") ? 200 : 400, body: {error, instruction}};
+          if (thrown) throw response;
+          return response;
+        };
+        let requests = 0;
+        const client = contractClient({
+          discovery: stage === "discovery" ? {...service.discovery, read: fail} : service.discovery,
+          http: stage.startsWith("describe") ? {
+            request: async () => stage === "describeRetry200" && ++requests === 1 ? {status: 401} : fail()
+          } : undefined,
+          bos: {invokeDiscoveredOperation: async () => ++requests === 1 ? {status: 401} : fail()}
+        });
+        const run = async () => {
+          await client.describe(["search"]);
+          if (stage === "retry") await client.execute("search", {text: "Synthetic Person"});
+        };
+        await assert.rejects(run(), failure => {
+          assert.ok(failure instanceof BosContractError);
+          assert.deepEqual(failure.instruction, expected);
+          assert.deepEqual(failure.publicError, error === safe ? safe : null);
+          assert.ok(!failure.message.includes("synthetic-secret"));
+          return true;
+        });
+        if (stage === "retry" || stage === "describeRetry200") assert.equal(requests, 2);
+      }
+    }
   }
 });

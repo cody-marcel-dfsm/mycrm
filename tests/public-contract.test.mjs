@@ -284,3 +284,19 @@ test("optional public Describe limits preserve strict types and attachment bound
  assert.throws(()=>validateOperationDescription({...operation,limits:{...operation.limits,unknown_limit:true}}),/limits shape/);
  assert.equal(validateOperationDescription({...operation,limits:{...operation.limits,max_targets:null}}).limits.max_targets,null);
 });
+
+test("canonical failures require correlation and reject private content across fields", () => {
+  const base = {code: "SOURCE_UNAVAILABLE", message: "Try again.", retryable: true, details: []};
+  assert.throws(() => validatePublicError(base), /shape is invalid/);
+  assert.throws(() => validatePublicError({...base, correlation_id: null}), /correlation_id/);
+  assert.throws(() => assertNoPrivateKeysPreservingCanonicalErrors({records: [{error: base}]}), /shape is invalid/);
+  for (const prefix of ["bos_ctx_", "bos_ctx_v2_"]) {
+    const handle = prefix + "a".repeat(64);
+    for (const field of ["code", "message", "correlation_id"]) {
+      assert.throws(() => validatePublicError({...base, correlation_id: "corr", [field]: handle}), /context handle/);
+    }
+    for (const value of [{[handle]: "ignored"}, {note: "embedded " + handle}]) {
+      assert.throws(() => assertNoPrivateKeysPreservingCanonicalErrors(value), /forbidden/);
+    }
+  }
+});

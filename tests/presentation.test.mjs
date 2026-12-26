@@ -1,3 +1,4 @@
+import {publicFailureTextFixtures, publicGuidance} from "./support/public-failure-cases.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {presentPublicFailure, presentResult} from "../src/crm/presentation.mjs";
@@ -30,6 +31,34 @@ test("public failure presentation preserves actionable sanitized recovery withou
   assert.throws(() => presentPublicFailure({...failure, message: "token=synthetic-secret; SQLSTATE synthetic failure"}), /private implementation detail/);
   const contextLookingMessage = `Use the customer-visible reference bos_ctx_v2_${"a".repeat(64)} exactly as supplied.`;
   assert.throws(() => presentPublicFailure({...failure, message: contextLookingMessage}), /forbidden context handle/);
-  assert.throws(() => presentPublicFailure(failure, {instruction: {access_token: "private"}}), /forbidden private key/);
+  assert.equal(presentPublicFailure(failure, {instruction: {access_token: "private"}}).recovery, null);
   assert.throws(() => presentPublicFailure({...failure, details: [{value: `Embedded bos_ctx_v2_${"a".repeat(64)} value` }]}), /private implementation text/);
+});
+
+test("safe guidance remains actionable and private text never reaches a CRM failure view", () => {
+  const safe = {code: "SOURCE_UNAVAILABLE", message: "Try again.", retryable: true, correlation_id: "corr-safe", details: []};
+  for (const message of publicGuidance) {
+    const error = {...safe, message, details: [{reason: message}]};
+    assert.deepEqual(presentPublicFailure(error), {...error, operation: null, recovery: null});
+  }
+  const {correlation_id, ...uncorrelated} = safe;
+  assert.equal(presentPublicFailure(uncorrelated).message, safe.message);
+  assert.equal(presentPublicFailure({...safe, correlation_id: null}).correlation_id, null);
+  for (const correlation_id of [ "", "two words", 0, undefined]) {
+    assert.throws(() => presentPublicFailure({...safe, correlation_id}), /correlation_id/);
+  }
+  const action = {verb: "state", href: "/bos/synthetic/state", method: "GET", payload_schema: null};
+  assert.deepEqual(presentPublicFailure(safe, {instruction: {action}}).recovery, {action});
+  for (const instruction of [{action: {...action, href: "https://example.invalid"}}, [], "bad", {review: {nested: [{cookie: "hidden"}]}}, {review: {private_key: "hidden"}}, {review: {access_token: "hidden"}}]) {
+    assert.equal(presentPublicFailure(safe, {instruction}).recovery, null);
+  }
+  assert.equal(presentPublicFailure(uncorrelated).correlation_id, undefined);
+  for (const text of publicFailureTextFixtures()) {
+    for (const error of [{...safe, message: text}, {...safe, details: [{reason: [text]}]}, {...safe, details: [{[text]: "ignored"}]}]) {
+      assert.throws(() => presentPublicFailure(error), failure => !failure.message.includes(text));
+    }
+    for (const instruction of [{message: text}, {review: {nested: [text]}}, {review: {[text]: "ignored"}}]) {
+      assert.deepEqual(presentPublicFailure(safe, {instruction}), {...safe, operation: null, recovery: null});
+    }
+  }
 });

@@ -1,4 +1,5 @@
-import {assertNoPrivateKeys, assertNoPrivateKeysPreservingCanonicalErrors, validateDateTime, validatePublicError} from "../bos/contracts.mjs";
+import {safePublicInstruction} from "../bos/client.mjs";
+import {assertNoPrivateKeys, assertNoPrivateKeysPreservingCanonicalErrors, validateDateTime, validateOperationIds, validatePublicError} from "../bos/contracts.mjs";
 
 export function presentResult(result, {origin, locale, timeZone, conflicts = [], uncertainty = []} = {}) {
   if (!["cached", "live"].includes(origin)) throw new TypeError("Result origin must be live or cached");
@@ -11,10 +12,8 @@ export function presentResult(result, {origin, locale, timeZone, conflicts = [],
 }
 
 export function presentPublicFailure(failure, {operation = null, instruction = null} = {}) {
-  const error = validatePublicError(failure);
-  if (operation !== null && (typeof operation !== "string" || operation.trim() === "")) throw new TypeError("Failure operation must be a non-empty string or null");
-  if (instruction !== null && (!instruction || typeof instruction !== "object" || Array.isArray(instruction))) throw new TypeError("Failure instruction must be an object or null");
-  if (instruction !== null) assertNoPrivateKeys(instruction, "failure recovery instruction");
+  const error = validatePublicError(failure, {allowMissingCorrelation: true});
+  if (operation !== null) validateOperationIds([operation]);
   const view = {
     operation,
     code: error.code,
@@ -22,9 +21,8 @@ export function presentPublicFailure(failure, {operation = null, instruction = n
     retryable: error.retryable,
     correlation_id: error.correlation_id,
     details: structuredClone(error.details ?? []),
-    recovery: instruction === null ? null : structuredClone(instruction)
+    recovery: safePublicInstruction(instruction)
   };
-  assertNoPrivateKeysPreservingCanonicalErrors({error}, "CRM public failure presentation");
-  assertNoPrivateKeys({operation, code: error.code, retryable: error.retryable, recovery: view.recovery}, "CRM public failure presentation");
+  assertNoPrivateKeys({operation, code: error.code, retryable: error.retryable}, "CRM public failure presentation");
   return view;
 }

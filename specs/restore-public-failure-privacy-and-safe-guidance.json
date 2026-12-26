@@ -1,0 +1,241 @@
+{
+  "acceptance": [
+    {
+      "criterion": "Public error messages and recursively nested details reject embedded credentials, context handles, SQL statements, trace text and private keys. Ordinary guidance, including selecting a field from an available list, remains valid.",
+      "id": "A1"
+    },
+    {
+      "criterion": "Returned and thrown HTTPS failures, before and after authentication recovery, apply identical privacy validation and preserve exact public codes and safe error content. Unsafe failure content never reaches public output.",
+      "id": "A2"
+    },
+    {
+      "criterion": "Unsafe recovery instructions are suppressed independently of a valid public failure. Safe instructions retain their published structure and validated actions. Direct presentation applies the same privacy rules as transport.",
+      "id": "A3"
+    },
+    {
+      "criterion": "Standalone failure presentation and transport accept absent correlation only when the remaining failure is safe and valid. Canonical source, target and journey error validation retains its existing required envelope and correlation rules. No correlation value is fabricated.",
+      "id": "A4"
+    },
+    {
+      "criterion": "Synthetic regression cases demonstrate the reported failures before repair and pass afterward. Existing public contracts, authentication delegation, Lead Director tools and Vitr workflow remain intact, with normal patch versioning and release validation.",
+      "id": "A5"
+    }
+  ],
+  "base": "8e578364d0d073885a76da756609cd2604983bc2",
+  "change_class": "deep_bug_fix",
+  "classifications": {
+    "authentication": "none",
+    "protected_effects": []
+  },
+  "data_types": [
+    "Public error validation policy",
+    "Standalone public failure representation",
+    "Public recovery instruction validation"
+  ],
+  "fields": {
+    "design_documents": "Vault/docs/design/lead-director-service-contract-consumption.md#Create, update, and delete consumption\nVault/docs/design/authentication-and-execution-context.md#Scoped-connection rules"
+  },
+  "findings": [
+    {
+      "acceptance_checks": [
+        "The proposal and specification identify the existing governing sections and trace the privacy, recovery and correlation requirements to them."
+      ],
+      "affected_paths": [
+        "Vault/tmp/october-recovery/proposal.md",
+        "Vault/docs/design/lead-director-service-contract-consumption.md",
+        "Vault/docs/design/authentication-and-execution-context.md"
+      ],
+      "id": "F001",
+      "kind": "requirement_gap",
+      "origin": "initial",
+      "reproduction": "Compare the proposal with tools/vitr-reviewer.md, Every proposal names its governing design. The proposal identifies source files and behavior without citing governing design passages.",
+      "required_behavior": "Record the public error and instruction requirements from Vault/docs/design/lead-director-service-contract-consumption.md, Create, update, and delete consumption, and the handle confidentiality requirements from Vault/docs/design/authentication-and-execution-context.md, Scoped-connection rules, in the specification and proposal citations.",
+      "risk": "high",
+      "state": "open",
+      "summary": "The proposal omits citations to the governing design passages required by the project review contract."
+    },
+    {
+      "acceptance_checks": [
+        "Exercise each private text family in message, nested detail values and instruction text at every public failure entry point.",
+        "Verify bare and embedded context handles are rejected and ordinary field-selection guidance is preserved.",
+        "Verify private keys remain rejected recursively and safe action schemas retain their existing behavior."
+      ],
+      "affected_paths": [
+        "src/bos/contracts.mjs",
+        "src/bos/client.mjs",
+        "src/crm/presentation.mjs"
+      ],
+      "id": "F002",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "In src/bos/contracts.mjs, validatePublicError accepts a Bearer credential or SQL statement in message. assertPublicErrorDetailSafe accepts token assignments and embedded Bearer credentials, while its broad SELECT/FROM pattern rejects ordinary field-selection guidance. Context-handle checks differ between message, details and assertNoPrivateKeys. In src/bos/client.mjs, validatePublicInstruction checks keys but permits private text in message and nested review values. In src/crm/presentation.mjs, direct recovery presentation has the same text exposure.",
+      "required_behavior": "Apply a shared public-failure text policy to messages, nested details and recovery instruction text, including embedded credentials, bare and embedded context handles, SQL and trace text. Preserve ordinary guidance and established private-key rules. Keep legitimate structured action and schema validation intact.",
+      "risk": "high",
+      "state": "open",
+      "summary": "Privacy checks differ between error messages, detail values and instructions. The repair must cover every failure channel and distinguish SQL from ordinary guidance."
+    },
+    {
+      "acceptance_checks": [
+        "Cover returned and thrown failures during discovery, Describe, execution and post-recovery execution.",
+        "Verify safe sibling instructions survive each applicable channel.",
+        "Verify unsafe text, private keys and invalid actions suppress only the instruction while retaining the safe failure."
+      ],
+      "affected_paths": [
+        "src/bos/client.mjs",
+        "src/crm/presentation.mjs"
+      ],
+      "id": "F003",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "In src/bos/client.mjs, #transportFailure validates error.body.error but discards a sibling instruction, including after recovery. #publicFailure validates the sibling independently. In src/crm/presentation.mjs, presentPublicFailure throws for a private instruction key and accepts private instruction text when keys pass. The same safe failure therefore produces different outcomes by channel.",
+      "required_behavior": "Validate sibling instructions consistently for returned and thrown transport failures and standalone presentation. Preserve a valid public failure with recovery set to null when its instruction is unsafe or malformed. Preserve safe instructions and exact public codes without exposing raw transport text.",
+      "risk": "high",
+      "state": "open",
+      "summary": "Thrown HTTPS failures and direct failure presentation lack the independent safe-instruction handling already present for returned failures."
+    },
+    {
+      "acceptance_checks": [
+        "Verify standalone safe failures with omitted or null correlation.",
+        "Verify malformed supplied correlation, missing other required fields and private content remain rejected.",
+        "Verify canonical source, target and journey envelopes continue to enforce their existing correlation requirements."
+      ],
+      "affected_paths": [
+        "src/bos/contracts.mjs",
+        "src/bos/client.mjs",
+        "src/crm/presentation.mjs"
+      ],
+      "id": "F004",
+      "kind": "defect",
+      "origin": "initial",
+      "reproduction": "In src/bos/contracts.mjs, validatePublicError requires the exact five keys and a nonempty correlation_id by default. Both src/bos/client.mjs transport failure paths and src/crm/presentation.mjs call it directly. The definition option relaxes the value check while retaining the exact key requirement. Source, target and journey validators also use the canonical validator.",
+      "required_behavior": "Provide an explicit standalone failure validation mode for absent correlation in transport and presentation. Permit an omitted or null correlation without fabricating a value. Preserve supplied valid correlation values and reject invalid supplied values. Retain strict canonical validation at all result and journey boundaries and preserve the published public contract.",
+      "risk": "medium",
+      "state": "open",
+      "summary": "The shared canonical validator currently requires correlation for every caller, so standalone compatibility needs an explicit boundary."
+    }
+  ],
+  "kind": "vitr-spec/1",
+  "references": [
+    "Vault/docs/CONSTITUTION.md#Principle II: BOS dependency and authentication delegation",
+    "Vault/docs/CONSTITUTION.md#Principle VII: Server authority and data boundary",
+    "Vault/docs/design/lead-director-service-contract-consumption.md#Create, update, and delete consumption",
+    "Vault/docs/design/authentication-and-execution-context.md#Scoped-connection rules"
+  ],
+  "scope": [
+    "src/bos/contracts.mjs",
+    "src/bos/client.mjs",
+    "src/crm/presentation.mjs",
+    "tests/public-contract.test.mjs",
+    "tests/discovery-execution.test.mjs",
+    "tests/presentation.test.mjs",
+    "tests/support/public-failure-cases.mjs",
+    "package.json",
+    "package-lock.json",
+    "plugins/**",
+    "clients/**",
+    ".claude-plugin/**"
+  ],
+  "seal": "f3e357260ad16a3444db2006ce4e6f3aa20288fcc84dbc447468d6712baa3575",
+  "stamp": {
+    "engine": "codex",
+    "model": "gpt-6-luna",
+    "time": "2026-12-26T04:16:03Z",
+    "vitr": "0.0.16"
+  },
+  "tests": [
+    {
+      "covers": [
+        "A1",
+        "A4",
+        "A5"
+      ],
+      "id": "T1",
+      "layer": "unit",
+      "purpose": "Exercise unsafe and safe message and nested detail variants, exact codes and strict canonical error envelopes. Demonstrate the reported privacy regressions before repair.",
+      "target": "tests/public-contract.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "id": "T2",
+      "layer": "unit",
+      "purpose": "Exercise returned and thrown failures across discovery, Describe, execution and recovery, including safe and unsafe sibling instructions. Reproduce the inconsistent transport behavior before repair.",
+      "target": "tests/discovery-execution.test.mjs"
+    },
+    {
+      "covers": [
+        "A1",
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "id": "T3",
+      "layer": "unit",
+      "purpose": "Verify standalone presentation privacy, ordinary guidance, instruction suppression and absent correlation handling. Demonstrate the reported presentation failures before repair.",
+      "target": "tests/presentation.test.mjs"
+    },
+    {
+      "covers": [
+        "A2",
+        "A3"
+      ],
+      "id": "T4",
+      "layer": "unit",
+      "purpose": "Verify validated recovery actions and safe failure preservation for mutation failures.",
+      "target": "tests/mutation-actions.test.mjs"
+    },
+    {
+      "covers": [
+        "A4"
+      ],
+      "id": "T5",
+      "layer": "unit",
+      "purpose": "Verify canonical per-source and target error handling remains strict and preserves partial outcomes.",
+      "target": "tests/intent-results.test.mjs"
+    },
+    {
+      "covers": [
+        "A3",
+        "A4"
+      ],
+      "id": "T6",
+      "layer": "unit",
+      "purpose": "Verify journey error and recovery contracts retain their existing validation.",
+      "target": "tests/journey-client.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T7",
+      "layer": "unit",
+      "purpose": "Verify generated client parity, consistent release versions and BOS-only authentication delegation.",
+      "target": "tests/client-packages.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T8",
+      "layer": "unit",
+      "purpose": "Verify release package ownership and existing runtime verification tools remain intact after patch versioning.",
+      "target": "tests/release-tooling.test.mjs"
+    },
+    {
+      "covers": [
+        "A5"
+      ],
+      "id": "T9",
+      "layer": "unit",
+      "purpose": "Verify existing Vitr integration remains intact through the repair.",
+      "target": "tests/vitr-integration.test.mjs"
+    }
+  ],
+  "title": "Restore public failure privacy and safe guidance",
+  "verdict": "APPROVED"
+}

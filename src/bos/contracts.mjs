@@ -55,9 +55,60 @@ const PUBLIC_ERROR_SENSITIVE_KEY_PARENTS = new Set([
   "access", "api", "caller", "client", "encryption", "idempotency", "private", "signing"
 ]);
 const PUBLIC_ERROR_COMPACT_PRIVATE_KEYS = new Set(PUBLIC_ERROR_PRIVATE_DETAIL_KEYS.map((value) => value.replaceAll("_", "")));
-const PUBLIC_ERROR_PRIVATE_TEXT = /(?:\bselect\b.+\bfrom\b|\binsert\s+into\b|\bupdate\b.+\bset\b|\bdelete\s+from\b|\b(?:create|alter|drop)\s+table\b|traceback\s*\(most recent call last\)|^Bearer\s+|bos_ctx_v2_[a-f0-9]{64})/isu;
-const PUBLIC_ERROR_PRIVATE_MESSAGE = /(?:sqlstate|traceback|stack trace|password\s*=|token\s*=|secret\s*=)/iu;
-const PUBLIC_ERROR_CONTEXT_HANDLE = /bos_ctx_v2_[a-f0-9]{64}/iu;
+const PUBLIC_ERROR_CONTEXT_HANDLE = /bos_ctx_(?:v2_)?[a-f0-9]{64}/iu;
+const PRIVATE_ASSIGNMENT = /(?:access[_ -]?token|refresh[_ -]?token|api[_ -]?key|password|token|secret)["']?\s*[:=]|authorization["']?\s*:\s*["']?(?:basic|bearer)\b/iu;
+const PRIVATE_KEY = /-{2,}\s*(?:BEGIN|END)\s+(?:[A-Z0-9-]+\s+)*PRIVATE KEY\s*-{2,}/iu;
+const PRIVATE_TRACE = /sqlstate|traceback|stack trace|(?:^|\n)\s*at\s+[^\n]*(?::\d+|\((?:Native Method|Unknown Source)\))/iu;
+// Literal, variable and function projections are executable even without a FROM clause.
+const SQL_EXPRESSION = /\bselect\s+(?:(?:distinct|all)\s+)?(?:[+\-.\d'"*@$(?:]|[\w.]+\s*\(|(?:null|true|false|case|current_[a-z_]+|user|system_user|session_user|localtimestamp|localtime|current|cast|exists|distinct|database|version|schema|interval|extract|coalesce|row|values)\b|\w+\s*(?:$|;|--|\/\*|#)|\w+_\w+|\w+\s*(?:[=+*/;,]|as\b))/iu;
+const PRIVATE_QUERY = /\bselect\b.+\bfrom\b|\binsert\s+into\b|\bupdate\b.+\bset\b|\bdelete\s+from\b|\b(?:create|alter|drop)\s+(?:table|database|schema|index|view|role|sequence|trigger|function|procedure|user|type)\b|\btruncate\s+(?:table\s+)?[\w"]+/isu;
+
+// Only complete instructions qualify. A safe prefix must never mask a private suffix.
+function selectionGuidance(text) {
+  // Accept natural descriptions of a UI control rather than a catalog of exact messages.
+  const words = text.toLowerCase().replace(/[.!?]$/u, "").split(/\s+/u);
+  if (words[0] === "please") words.shift();
+  if (words.shift() !== "select") return false;
+  const from = words.indexOf("from");
+  if (from < 1 || from === words.length - 1 || words.lastIndexOf("from") !== from) return false;
+  // Bare identifiers, including pairs with implicit aliases, are ambiguous.
+  // A courtesy prefix cannot establish safety. Require a UI source or punctuation
+  // for short phrases, and reject explicit SQL keyword pairs.
+  if (/\bSELECT\b.+\bFROM\b/su.test(text)) return false;
+  const projection = words.slice(0, from);
+  const source = words.slice(from + 1);
+  if (projection.length <= 2 && source.length <= 2
+      && !/[.!?]$/u.test(text)
+      && !/^(?:lists?|forms?|options?|menus?|choices?|fields?|dropdowns?|pages?|screens?|panels?|workspaces?|profiles?)$/u.test(source.at(-1))) return false;
+  if (!projection.some(word => /^(?:fields?|options?|languages?|items?|values?|columns?)$/u.test(word))) return false;
+  if (words.some(word => !/^[\p{L}]+(?:-[\p{L}]+)*$/u.test(word)
+      || /^(?:select|where|join|group|order|limit|union|drop|delete|insert|into|update|set|create|alter|having|as)$/u.test(word))) return false;
+  return true;
+}
+const UI_UPDATE = /^update your selection(?:;| and) set a valid timezone[.!?]?$/iu;
+const TRACE_GUIDANCE = /^(?:stack trace reporting is disabled|traceback guidance is available)[.!?]?$/iu;
+const BEARER_GUIDANCE = /^bearer (?:authentication is required|(?:credentials have|authorization has) expired)[.!?]?$/iu;
+
+const BEARER_EXPLANATION = /^bearer (?:is (?:exact source readback text|part of this (?:exact customer-visible message|customer-visible service message))|(?:is|was) (?:not )?required)[.!?]?$/iu;
+
+function privateFailureText(value) {
+  const text = value.trim();
+  if (PUBLIC_ERROR_CONTEXT_HANDLE.test(text) || PRIVATE_ASSIGNMENT.test(text) || PRIVATE_KEY.test(text)) return true;
+  if (SQL_EXPRESSION.test(text)) return true;
+  if (PRIVATE_QUERY.test(text) && !selectionGuidance(text) && !UI_UPDATE.test(text)) return true;
+  if (PRIVATE_TRACE.test(text) && !TRACE_GUIDANCE.test(text)) return true;
+  if (/\bbearer\s+\S/iu.test(text) && !BEARER_GUIDANCE.test(text)) {
+    // Restrict the linking-verb exception to explicit grammatical constructions.
+    // An alphabetic credential followed by prose is still a credential.
+    if (!BEARER_EXPLANATION.test(text)) return true;
+  }
+  for (const [, encoded] of text.matchAll(/\bbasic\s+["']?([A-Za-z0-9+/]+={0,2})/giu)) {
+    try {
+      if (globalThis.atob(encoded).includes(":")) return true;
+    } catch { /* Plain-language guidance can follow “Basic”. */ }
+  }
+  return false;
+}
 
 function clone(value) { return value === undefined ? undefined : structuredClone(value); }
 function object(value, label) {
@@ -101,19 +152,17 @@ function publicErrorDetailKeyIsPrivate(key) {
     || (parts.includes("key") && parts.some((part) => PUBLIC_ERROR_SENSITIVE_KEY_PARENTS.has(part)))
     || (parts.includes("provider") && parts.some((part) => ["error", "exception", "message", "payload", "response", "text"].includes(part)));
 }
-function assertPublicErrorDetailSafe(value, path = []) {
+export function assertSafePublicFailureText(value, checkDetailKeys = false) {
   if (typeof value === "string") {
-    if (PUBLIC_ERROR_PRIVATE_TEXT.test(value)) throw new TypeError(`public error contains private implementation text at ${path.join(".") || "details"}`);
-    return;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item, index) => assertPublicErrorDetailSafe(item, [...path, String(index)]));
+    if (privateFailureText(value)) throw new TypeError("public error contains private implementation text");
     return;
   }
   if (!value || typeof value !== "object") return;
   for (const [key, nested] of Object.entries(value)) {
-    if (publicErrorDetailKeyIsPrivate(key)) throw new TypeError(`public error contains a forbidden private key at ${[...path, key].join(".")}`);
-    assertPublicErrorDetailSafe(nested, [...path, key]);
+    // Never include rejected content or a potentially private key in diagnostics.
+    if (checkDetailKeys && publicErrorDetailKeyIsPrivate(key)) throw new TypeError("public error contains a forbidden private key");
+    if (privateFailureText(key)) throw new TypeError("public error contains private implementation text");
+    assertSafePublicFailureText(nested, checkDetailKeys);
   }
 }
 function forbiddenKey(key) {
@@ -125,7 +174,7 @@ function forbiddenKey(key) {
 }
 
 export function assertNoPrivateKeys(value, label = "public contract", path = []) {
-  if (typeof value === "string" && /^bos_ctx_v2_[a-f0-9]{64}$/.test(value)) {
+  if (typeof value === "string" && PUBLIC_ERROR_CONTEXT_HANDLE.test(value)) {
     throw new TypeError(`${label} contains a forbidden context handle at ${path.join(".") || "value"}`);
   }
   if (Array.isArray(value)) {
@@ -134,6 +183,7 @@ export function assertNoPrivateKeys(value, label = "public contract", path = [])
   }
   if (!value || typeof value !== "object") return;
   for (const [key, nested] of Object.entries(value)) {
+    if (PUBLIC_ERROR_CONTEXT_HANDLE.test(key)) throw new TypeError("public contract contains a forbidden context handle");
     if (forbiddenKey(key)) throw new TypeError(`${label} contains a forbidden private key at ${[...path, key].join(".")}`);
     assertNoPrivateKeys(nested, label, [...path, key]);
   }
@@ -178,6 +228,7 @@ export function assertNoPrivateKeysPreservingCanonicalErrors(value, label = "pub
     return;
   }
   for (const [key, nested] of Object.entries(value)) {
+    if (PUBLIC_ERROR_CONTEXT_HANDLE.test(key)) throw new TypeError("public contract contains a forbidden context handle");
     if (forbiddenKey(key)) throw new TypeError(`${label} contains a forbidden private key at ${[...path, key].join(".")}`);
     assertNoPrivateKeysPreservingCanonicalErrors(nested, label, [...path, key]);
   }
@@ -192,23 +243,26 @@ export function validateSourceReference(value, label = "source") {
   return clone(source);
 }
 
-export function validatePublicError(value, {definition = false} = {}) {
+export function validatePublicError(value, {definition = false, allowMissingCorrelation = false} = {}) {
   const error = object(value, "public error");
-  exactKeys(error, PUBLIC_ERROR_KEYS, "public error");
+  const absent = allowMissingCorrelation && !Object.hasOwn(error, "correlation_id");
+  exactKeys(error, absent ? [...PUBLIC_ERROR_KEYS].filter(key => key !== "correlation_id") : PUBLIC_ERROR_KEYS, "public error");
   nonEmpty(error.code, "public error code");
   if (!/^(?:[a-z][a-z0-9_]{0,127}|[A-Z][A-Z0-9_]{0,127})$/.test(error.code)) throw new TypeError("public error code is invalid");
   if (typeof error.message !== "string" || Array.from(error.message).length === 0) throw new TypeError("public error message must be a non-empty string");
   if (Array.from(error.message).length > 2048) throw new TypeError("public error message is too long");
-  if (PUBLIC_ERROR_CONTEXT_HANDLE.test(error.message)) throw new TypeError("public error message contains a forbidden context handle");
-  if (PUBLIC_ERROR_PRIVATE_MESSAGE.test(error.message)) throw new TypeError("public error message contains private implementation detail");
+  if ([error.message, error.code, error.correlation_id].some(field => typeof field === "string" && PUBLIC_ERROR_CONTEXT_HANDLE.test(field))) {
+    throw new TypeError("public error contains a forbidden context handle");
+  }
+  if (privateFailureText(error.message)) throw new TypeError("public error message contains private implementation detail");
   if (typeof error.retryable !== "boolean") throw new TypeError("public error retryable must be boolean");
-  if (!definition) nonEmpty(error.correlation_id, "public correlation_id");
+  if (!definition && !absent && !(allowMissingCorrelation && error.correlation_id === null)) nonEmpty(error.correlation_id, "public correlation_id");
   else if (error.correlation_id !== undefined && error.correlation_id !== null) nonEmpty(error.correlation_id, "public correlation_id");
   if (error.correlation_id !== undefined && error.correlation_id !== null && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(error.correlation_id)) throw new TypeError("public error correlation_id is invalid");
   if (!Array.isArray(error.details)) throw new TypeError("public error details must be an array");
   error.details.forEach((detail, index) => {
     object(detail, `public error details[${index}]`);
-    assertPublicErrorDetailSafe(detail, ["details", String(index)]);
+    assertSafePublicFailureText(detail, true);
   });
   return clone(error);
 }
@@ -264,7 +318,8 @@ export function validateApplicationDiscovery(value) {
   if (new Set(partitions).size !== 1) throw new TypeError("BOSL resources must use one authority partition");
   if (new Set(qualifiers).size !== 1) throw new TypeError("BOSL resources must use one context qualifier");
   if (!/^[a-f0-9]{64}$/.test(bosl.descriptor_etag)) throw new TypeError("BOSL descriptor_etag is invalid");
-  assertNoPrivateKeys(discovery, "application discovery");
+  // These three closed, validated resource URIs may carry their common qualifier.
+  assertNoPrivateKeys({...discovery, bosl: {descriptor_etag: bosl.descriptor_etag}}, "application discovery");
   return clone(discovery);
 }
 

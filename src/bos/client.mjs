@@ -1,5 +1,6 @@
 import {
   assertNoPrivateKeys,
+  assertSafePublicFailureText,
   assertNoPrivateKeysPreservingCanonicalErrors,
   validateApplicationDiscovery,
   validateDescribeResponse,
@@ -28,9 +29,20 @@ function validatePublicInstruction(value) {
   if (instruction.message !== undefined && (typeof instruction.message !== "string" || instruction.message.trim() === "" || instruction.message.length > 2048)) throw new TypeError("public instruction message is invalid");
   if (instruction.review !== undefined && (!instruction.review || typeof instruction.review !== "object" || Array.isArray(instruction.review))) throw new TypeError("public instruction review is invalid");
   if (instruction.approval_schema !== undefined) instruction.approval_schema = validateJsonSchema(instruction.approval_schema, "public instruction approval_schema");
-  if (instruction.action !== undefined) instruction.action = validateResolvedAction(instruction.action);
+  if (instruction.action !== undefined) {
+    instruction.action = validateResolvedAction(instruction.action);
+    assertSafePublicFailureText(decodeURIComponent(instruction.action.href));
+  }
   assertNoPrivateKeys({...instruction, action: {}}, "public instruction");
+  assertSafePublicFailureText(instruction);
+  if (instruction.review) assertSafePublicFailureText(instruction.review, true);
   return instruction;
+}
+
+// A bad sibling must never obscure the independently verified public failure.
+export function safePublicInstruction(value) {
+  if (value == null) return null;
+  try { return validatePublicInstruction(value); } catch { return null; }
 }
 
 export class BosContractError extends Error {
@@ -48,6 +60,10 @@ export class BosContractError extends Error {
     this.publicError = publicError === null ? null : structuredClone(publicError);
     this.instruction = instruction;
   }
+}
+
+function hasPublicFailure(body) {
+  return body && typeof body === "object" && !Array.isArray(body) && Object.hasOwn(body, "error") && body.error != null;
 }
 
 function authenticationCondition(responseOrError) {
@@ -123,7 +139,7 @@ export class BosContractClient {
       () => this.http.request(buildDiscoveredExecutionRequest(this.discovery.describe, {operations: requested})),
       {operationIds: requested, operation: "app.describe"}
     );
-    if (response.status !== 200) throw this.#publicFailure(response, "app.describe");
+    if (response.status !== 200 || hasPublicFailure(response.body)) throw this.#publicFailure(response, "app.describe");
     const described = validateDescribeResponse(response.body, requested);
     for (const operation of described.operations) this.descriptions.set(operation.operation, operation);
     return structuredClone(described);
@@ -155,11 +171,7 @@ export class BosContractClient {
       return this.http.request(buildDiscoveredExecutionRequest(current.execution, input));
     };
     const response = await this.#requestWithRecovery(perform, {operationIds: [operationId], operation: operationId});
-    const hasTopLevelError = response.body && typeof response.body === "object" && !Array.isArray(response.body) && Object.hasOwn(response.body, "error");
-    if (hasTopLevelError && response.body.error !== null && response.body.error !== undefined) {
-      throw this.#publicFailure(response, operationId);
-    }
-    if (response.status >= 400) {
+    if (response.status >= 400 || hasPublicFailure(response.body)) {
       throw this.#publicFailure(response, operationId);
     }
     validateJsonValueAgainstSchema(response.body, this.descriptions.get(operationId).output_schema, `${operationId} output`);
@@ -196,23 +208,29 @@ export class BosContractClient {
     return new OperationStateActionClient({bos: this.bos}).invoke(action);
   }
 
+  async #discoveryDocument(method) {
+    const result = await this.discoveryTransport[method]();
+    if (result?.body?.error || result?.status >= 400) throw result;
+    return result;
+  }
+
   async #readDiscovery(refresh) {
     const previouslyScoped = this.discovery !== null;
     const verifyScope = previouslyScoped ? await this.#captureExecutionScope() : null;
     let value;
     try {
-      value = await this.discoveryTransport[refresh ? "refresh" : "read"]();
+      value = await this.#discoveryDocument(refresh ? "refresh" : "read");
     } catch (error) {
       const condition = authenticationCondition(error);
-      if (!condition) throw this.#transportFailure(error, null, "The BOS discovery transport failed");
+      if (!condition) throw this.#publicFailure(error, null, "The BOS discovery transport failed");
       if (this.recoveryActive) throw new BosContractError("BOS authentication recovery did not restore discovery", {code: "AUTHENTICATION_RECOVERY_FAILED"});
       this.recoveryActive = true;
       try {
         await this.#recover(condition, error?.resource ?? null);
         if (previouslyScoped) await this.#verifyScope(verifyScope);
-        try { value = await this.discoveryTransport.refresh(); } catch (retryError) {
+        try { value = await this.#discoveryDocument("refresh"); } catch (retryError) {
           if (authenticationCondition(retryError)) throw new BosContractError("BOS authentication recovery did not restore discovery", {code: "AUTHENTICATION_RECOVERY_FAILED"});
-          throw this.#transportFailure(retryError, null, "The BOS discovery transport failed after recovery");
+          throw this.#publicFailure(retryError, null, "The BOS discovery transport failed after recovery");
         }
       } finally {
         this.recoveryActive = false;
@@ -228,7 +246,7 @@ export class BosContractClient {
     try { response = await action(); } catch (error) {
       if (error instanceof BosContractError) throw error;
       const condition = authenticationCondition(error);
-      if (!condition) throw this.#transportFailure(error, operation, "The discovered HTTPS transport failed");
+      if (!condition) throw this.#publicFailure(error, operation, "The discovered HTTPS transport failed");
       return this.#recoverRefreshAndRetry(condition, action, {operationIds, operation, resource: error?.resource ?? null, redescribe, verifyScope});
     }
     const condition = authenticationCondition(response);
@@ -249,7 +267,7 @@ export class BosContractClient {
       try { response = await action(); } catch (error) {
         if (error instanceof BosContractError) throw error;
         if (authenticationCondition(error)) throw new BosContractError("BOS authentication recovery did not restore the operation", {code: "AUTHENTICATION_RECOVERY_FAILED", operation});
-        throw this.#transportFailure(error, operation, "The discovered HTTPS transport failed after recovery");
+        throw this.#publicFailure(error, operation, "The discovered HTTPS transport failed after recovery");
       }
       if (authenticationCondition(response)) throw new BosContractError("BOS authentication recovery did not restore the operation", {code: "AUTHENTICATION_RECOVERY_FAILED", operation});
       return response;
@@ -272,36 +290,18 @@ export class BosContractClient {
     await this.onAuthenticationReady();
   }
 
-  #transportFailure(error, operation, fallbackMessage) {
+  #publicFailure(response, operation, fallbackMessage = "The server returned a nonconforming public error") {
+    const status = Number.isInteger(response?.status) ? response.status : null;
     let publicError;
-    try { publicError = validatePublicError(error?.body?.error); } catch {
-      return new BosContractError(fallbackMessage, {operation});
+    try { publicError = validatePublicError(response?.body?.error, {allowMissingCorrelation: true}); } catch {
+      return new BosContractError(fallbackMessage, {status, operation});
     }
     return new BosContractError(publicError.message, {
       code: publicError.code,
-      status: Number.isInteger(error?.status) ? error.status : null,
-      operation,
-      publicError
-    });
-  }
-
-  #publicFailure(response, operation) {
-    let publicError;
-    try { publicError = validatePublicError(response?.body?.error); } catch {
-      return new BosContractError("The server returned a nonconforming public error", {status: response?.status, operation});
-    }
-    let instruction = null;
-    try {
-      if (response.body?.instruction) {
-        instruction = validatePublicInstruction(response.body.instruction);
-      }
-    } catch { instruction = null; }
-    return new BosContractError(publicError.message, {
-      code: publicError.code,
-      status: response.status,
+      status,
       operation,
       publicError,
-      instruction
+      instruction: safePublicInstruction(response.body.instruction)
     });
   }
 }
